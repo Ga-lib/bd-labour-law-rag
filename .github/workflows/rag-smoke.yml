@@ -25,6 +25,8 @@ jobs:
           key: models-bge-small-en-v1.5-ms-marco-MiniLM-L-6-v2
       - name: Download source PDF (checksum verified)
         run: uv run python scripts/download_data.py
+      - name: Parser checks on the real PDF
+        run: uv sync --group dev && uv run pytest -q tests/test_ingest.py
       - name: Ingest
         run: uv run python -m rag.ingest
       - name: Build indexes
