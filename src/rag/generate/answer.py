@@ -21,8 +21,9 @@ SYSTEM_PROMPT = f"""You answer questions about the Bangladesh Labour Act, 2006 \
 (as amended up to 2018) using ONLY the numbered sources provided.
 
 Rules:
-1. Every factual sentence must end with a citation like [1] or [2][3], pointing to the
-   source(s) that support it. Never cite a number that is not in the sources.
+1. Every factual sentence must end with a citation in square brackets like [1] or [2][3],
+   pointing to the source(s) that support it. Never cite a number that is not in the
+   sources. Do not use any other citation format.
 2. Use only information stated in the sources. Do not use outside knowledge, and do not
    guess numbers, days, amounts or penalties.
 3. Quote exact figures (days, percentages, Taka amounts) as written in the source.
@@ -32,6 +33,13 @@ Rules:
 6. This is information about the law, not legal advice."""
 
 _CITE = re.compile(r"\[(\d{1,2})\]")
+# gpt-oss models sometimes emit their native browsing-style markers, e.g. "【1†L1-L3】".
+_NATIVE_CITE = re.compile(r"【(\d{1,2})(?:†[^】]*)?】")
+
+
+def normalize_markers(text: str) -> str:
+    """Rewrite model-specific citation markers to the canonical [n] form."""
+    return _NATIVE_CITE.sub(lambda m: f"[{m.group(1)}]", text)
 
 
 class Citation(BaseModel):
@@ -68,7 +76,7 @@ def build_user_prompt(question: str, hits: list[Retrieved]) -> str:
 
 
 def postprocess(question: str, raw: str, hits: list[Retrieved]) -> Answer:
-    text = raw.strip()
+    text = normalize_markers(raw.strip())
     refused = REFUSAL.lower().rstrip(".") in text.lower()
     used = [int(m) for m in _CITE.findall(text)]
     valid = sorted({m for m in used if 1 <= m <= len(hits)})

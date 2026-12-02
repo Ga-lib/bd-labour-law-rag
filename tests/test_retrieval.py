@@ -116,6 +116,13 @@ def test_answer_maps_citations_and_strips_invented_ones(retriever):
     assert "[1] §27" in llm.calls[0][1]  # sources are numbered in the prompt
 
 
+def test_native_gpt_oss_markers_are_normalized(retriever):
+    hits = retriever.retrieve("resign notice", k=2)
+    a = generate_answer("q", hits, FakeLLM("60 days written notice【1†L1-L3】 and 【2】."))
+    assert "【" not in a.answer and "[1]" in a.answer
+    assert [c.marker for c in a.citations] == [1, 2]
+
+
 def test_refusal_is_detected(retriever):
     hits = retriever.retrieve("income tax rate", k=2)
     a = generate_answer("income tax rate?", hits, FakeLLM(REFUSAL))
