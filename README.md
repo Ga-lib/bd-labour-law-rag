@@ -1,31 +1,170 @@
 # bd-labour-law-rag
 
-Grounded question answering over the **Bangladesh Labour Act, 2006**. Every answer cites the exact section it comes from, such as `§27(3)`.
+**Cited answers from the Bangladesh Labour Act, 2006 — every claim linked to the exact section, measured on a labelled evaluation set.**
 
-> 🚧 Work in progress. Architecture diagram, setup guide and evaluation results will be added as milestones land.
+[![CI](https://github.com/Ga-lib/bd-labour-law-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/Ga-lib/bd-labour-law-rag/actions/workflows/ci.yml)
+[![RAG smoke test](https://github.com/Ga-lib/bd-labour-law-rag/actions/workflows/rag-smoke.yml/badge.svg)](https://github.com/Ga-lib/bd-labour-law-rag/actions/workflows/rag-smoke.yml)
+[![RAG evaluation](https://github.com/Ga-lib/bd-labour-law-rag/actions/workflows/eval.yml/badge.svg)](https://github.com/Ga-lib/bd-labour-law-rag/actions/workflows/eval.yml)
+![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-## Planned features
-- Structure-aware chunking by Chapter → Section → Sub-section
-- Hybrid retrieval: dense embeddings + BM25, fused with Reciprocal Rank Fusion, then reranked
-- Answers with section-level citations, and a refusal when the Act does not cover the question
-- Automated evaluation: faithfulness, context precision and context recall (RAGAS) plus a hand-labelled question set
+Workers and HR officers in Bangladesh ask questions like *"How much notice do I have to give?"* or *"What is the overtime rate?"*. The answer is in a 144-page Act, and a wrong answer has real consequences. This system answers in plain English, cites the section and page for every claim, and says so when the Act does not cover the question.
 
-## Quick start
-```bash
-uv sync --group dev
-cp .env.example .env   # add your free Groq key
-uv run pytest
+```text
+Q: How many festival holidays must be given in a year, and what happens if a worker is made to work on one?
 
-uv run python scripts/download_data.py           # source PDF, SHA-256 verified
-uv run python -m rag.ingest
-# pages=144 chapters=21 sections=355 schedules=5
-# structure  chunks= 467  words: median=143 max=331
-# fixed      chunks= 331  words: median=250 max=250
-uv run python -m rag.index                       # embed + BM25 (downloads models once)
-uv run python -m rag.ask "How many days notice must a permanent worker give to resign?"
-uv run python -m rag.ask --retrieve-only --mode bm25 "gratuity"
-uv run uvicorn rag.api.app:app                   # POST /ask {"question": "..."}
+A: Workers are entitled to eleven (11) days of festival holidays with wages in a calendar year [1].
+   If a worker is required to work on a festival holiday, the employer must give him one (1)
+   substitute holiday and pay two (2) days' compensatory wages [1].
+   [1] §118 Festival holidays (p. 50-51)
+
+Q: What is the corporate income tax rate in Bangladesh?
+
+A: I could not find this in the Bangladesh Labour Act, 2006 (as amended up to 2018).
 ```
 
-## License
-MIT
+## Results
+
+Measured on 46 hand-labelled questions (40 answerable, 6 out of scope). The [full method is below](#evaluation).
+
+| | Score |
+|---|---|
+| **Answer correctness** (vs. expert reference) | **0.91** |
+| **Faithfulness** (claims supported by retrieved text) | **0.95** |
+| Context recall / context precision | 0.95 / 0.86 |
+| Answer cites a correct section | 0.95 |
+| Correct section in top-5 retrieved (Hit@5) | 0.95 |
+| Refuses out-of-scope questions | **6 / 6** |
+| Wrongly refuses an answerable question | 1 / 40 |
+| Median end-to-end latency | 2.0 s |
+
+Everything runs on free tools: open-source models on CPU, embedded Qdrant, and the Groq free tier.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Ingestion["Ingestion (offline)"]
+        PDF["Act PDF<br/>144 pages"] --> P["Structure parser<br/>chapters, sections, schedules"]
+        P --> C["Section-aware chunker<br/>split on sub-sections, 300-word budget<br/>+ contextual header + citation"]
+        C --> E["bge-small-en-v1.5<br/>384-dim, ONNX on CPU"]
+        C --> B["BM25 index<br/>written from scratch"]
+        E --> Q[("Qdrant<br/>embedded")]
+    end
+
+    subgraph Query["Query (online)"]
+        U(["Question"]) --> R1["Dense search<br/>top 20"]
+        U --> R2["BM25 search<br/>top 20"]
+        U --> R3["Section routing<br/>'section 234' → §234"]
+        R1 --> F["Reciprocal Rank Fusion"]
+        R2 --> F
+        R3 --> F
+        F --> RR["Cross-encoder rerank<br/>ms-marco-MiniLM"]
+        RR --> G["Groq gpt-oss-120b<br/>numbered sources, temperature 0"]
+        G --> V["Citation validator<br/>drop invented markers, detect refusal"]
+        V --> A(["Answer + §citations + pages"])
+    end
+
+    Q -.-> R1
+    B -.-> R2
+```
+
+## Engineering decisions
+
+**Chunk by legal structure, not by character count.** The parser finds 355 sections across 21 chapters and 5 Schedules (the only gap is §253–262, which the Act repealed). A section is one chunk, and a long section is split only at sub-section boundaries `(1)`, `(2)`, so a rule is never cut in half and no overlap is needed. Each chunk is embedded with a header such as `Chapter II: Conditions of Employment and Service | Section 27. Termination of employment by workers`. Retrieval MRR rises from **0.75 to 0.87** compared with 250-word fixed windows, under the same retriever.
+
+**Hybrid retrieval, fused by rank.** Dense embeddings understand paraphrase (*"can a child work?"* → §34). BM25 catches exact legal terms and numbers (*"section 234"*, *"gratuity"*). Their scores are on unrelated scales, so they are combined with Reciprocal Rank Fusion, `Σ 1/(60 + rank)`, rather than by adding scores. A cross-encoder then rereads the top 20 candidates together with the question.
+
+**Citations are checked in code, not trusted.** The model sees numbered sources and must cite `[n]`. Every marker is validated after generation. Invented ones are removed and counted, and gpt-oss's native `【1†L1-L3】` format is normalised. A refusal is one exact sentence, so the system can detect "I don't know" reliably.
+
+**Evaluation is part of CI.** A judge model different from the generator scores every answer. The parser is tested on synthetic text that reproduces each PDF quirk found during development: wrapped titles, one-word-per-line headings, private-use dash glyphs, and a sentence ending in "…exceeds 20." that looked like a heading.
+
+## Evaluation
+
+The [question set](eval/questions.jsonl) has 46 questions: 19 numeric, 15 factual, 2 definitions, 2 citing a section number, 2 needing more than one section, and 6 out of scope. Each answerable question is labelled with the section(s) that answer it and a reference answer written from the Act's text. Results come from the [evaluation workflow](.github/workflows/eval.yml) and are committed in [`eval/results/`](eval/results/).
+
+### Retrieval: chunking × retriever (top-5)
+
+| Chunking | Retriever | Hit@5 | Recall@5 | MRR | ms/query |
+|---|---|---|---|---|---|
+| structure | dense | 0.925 | 0.925 | 0.820 | 7 |
+| structure | BM25 | 0.825 | 0.825 | 0.688 | 1 |
+| structure | hybrid (RRF) | 0.900 | 0.900 | 0.827 | 8 |
+| **structure** | **hybrid + rerank** | **0.950** | **0.950** | **0.867** | 1,479 |
+| fixed 250w | dense | 0.850 | 0.850 | 0.629 | 7 |
+| fixed 250w | BM25 | 0.875 | 0.875 | 0.675 | 1 |
+| fixed 250w | hybrid (RRF) | 0.850 | 0.850 | 0.669 | 9 |
+| fixed 250w | hybrid + rerank | 0.900 | 0.900 | 0.747 | 1,273 |
+
+Fixed windows are credited for every section they overlap, so the baseline is judged generously. Two findings:
+
+- **Structure-aware chunking beats fixed windows** with every retriever except BM25.
+- **Hybrid without reranking does not beat dense here.** BM25 is the weaker retriever on paraphrased questions, and RRF gives it an equal vote. The reranker is what turns the combined candidate pool into the best result. It costs about 1.5 s per query on a 2-core CI runner, which is the main latency trade-off.
+
+### Generation (production config)
+
+The generator is `openai/gpt-oss-120b` (low reasoning effort). The judge is `openai/gpt-oss-20b`, a different model, so the system is not grading itself. The metrics follow the RAGAS definitions:
+
+- **Faithfulness:** the share of answer claims supported by the retrieved contexts.
+- **Context precision:** average precision of the relevant contexts in the ranking.
+- **Context recall:** the share of reference statements found in the contexts.
+- **Answer correctness:** 1 / 0.5 / 0 against the reference.
+
+To fit the free tier's 8K tokens per minute, the judge returns every verdict in one JSON call per question, and the scores are computed in [tested code](src/rag/eval/metrics.py). A full run uses about 165K tokens and takes about 20 minutes.
+
+### Error analysis
+
+| Question | Outcome | Cause |
+|---|---|---|
+| *Who is an adolescent under the Act?* | Refused (safely, nothing invented) | **Retrieval miss.** §2(8) sits in a chunk with 11 other definitions, which weakens its embedding. |
+| *Which companies must have a participation fund?* | Faithful but off-target | **Retrieval miss.** §232 is titled "Application of the Chapter" and shares no words with the question. |
+| *What does the employer pay if a worker dies?* | Partial | Gave the 45-day rate but omitted the 30-day rate for deaths not at work. |
+| *Sick leave entitlement* / *compare sick and casual leave* | Partial | Correct figures, but conditions left out (newspaper-worker exception, medical certificate). |
+
+Both misses are retrieval failures. The generator refused or stayed faithful rather than inventing an answer. The next fix is to give each definition clause in §2 its own chunk, and to add Chapter titles to the BM25 text.
+
+## Quick start
+
+```bash
+git clone https://github.com/Ga-lib/bd-labour-law-rag && cd bd-labour-law-rag
+uv sync --group dev
+cp .env.example .env                              # add a free key from console.groq.com
+
+uv run python scripts/download_data.py            # source PDF, SHA-256 verified
+uv run python -m rag.ingest                       # 355 sections -> 467 chunks
+uv run python -m rag.index                        # embeddings + BM25 (models download once)
+
+uv run python -m rag.ask "What rate must be paid for overtime work?"
+uv run python -m rag.ask --retrieve-only --mode bm25 "gratuity"    # no API key needed
+uv run uvicorn rag.api.app:app                    # POST /ask {"question": "..."}  ·  docs at /docs
+
+uv run pytest                                     # 41 offline tests, no models or keys needed
+uv run python eval/run_eval.py --retrieval-only   # retrieval benchmark, free
+```
+
+## Project structure
+
+```text
+src/rag/
+  ingest/    parse.py (PDF -> sections) · chunk.py (structure + fixed baseline) · models.py
+  index/     bm25.py (from scratch) · embed.py (fastembed) · store.py (Qdrant)
+  retrieve/  hybrid.py (dense + BM25 + routing -> RRF -> cross-encoder)
+  generate/  answer.py (prompt, citation validation, Groq client, rate limiter)
+  eval/      metrics.py · judge.py (RAGAS-definition metrics)
+  api/       app.py (FastAPI)
+  pipeline.py · config.py · ask.py
+eval/        questions.jsonl · run_eval.py · results/
+scripts/     download_data.py · smoke.py
+tests/       test_ingest.py · test_retrieval.py · test_eval.py
+```
+
+## Limitations
+
+- **Corpus currency.** The text is the Act *as amended up to 2018*. Later amendments, including the 2025 ordinance and Act No. 43 of 2026, are not included, and the system says so in every refusal.
+- **One judge, 46 questions.** The scores are indicative, not a benchmark. The judge is an LLM and can be lenient on implied claims.
+- **English only.** The authoritative text is Bangla, and Bangla questions would need a multilingual embedding model.
+- **Not legal advice.** This is a portfolio project for information only.
+
+## Data and license
+
+Source text: *The Bangladesh Labour Act, 2006 (Act No. XLII of 2006), English, as amended up to 2018*, from the original source listed in [`data/README.md`](data/README.md). The PDF is downloaded at run time and not stored in this repository. The code is released under the MIT license.
