@@ -101,6 +101,9 @@ def test_reranker_reorders_but_keeps_named_section(retriever):
     retriever.reranker = ReverseReranker()
     hits = retriever.retrieve("section 100 working hours", k=4)
     assert hits[0].chunk.section_id == "100"  # routed section survives reranking
+    plain = retriever.retrieve("section 100 working hours", k=4, rerank=False)
+    reranked_ids = [h.chunk.chunk_id for h in hits]
+    assert reranked_ids != [h.chunk.chunk_id for h in plain]  # per-query switch works
 
 
 def test_answer_maps_citations_and_strips_invented_ones(retriever):

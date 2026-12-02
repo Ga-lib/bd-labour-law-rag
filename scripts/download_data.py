@@ -10,7 +10,7 @@ from pathlib import Path
 
 URL = "https://cdn2.ogrlegal.com/files/labour/act/Bangladesh-Labour-Act-2006_English-Upto-2018.pdf"
 # Two byte-different builds of the same 2018 edition circulate: the URL above currently
-# serves the first; the second is a copy downloaded earlier on a phone browser. Both are
+# serves the first; the second is an earlier download of the same link. Both are
 # checked in CI by tests/test_ingest.py::test_real_pdf_coverage (same sections/pages).
 KNOWN_SHA256 = {
     "e3e6c8d72f1436e44db4338fa8f8b5fd9adce5fdeed9a5b826b498d1656ad327",  # served by URL

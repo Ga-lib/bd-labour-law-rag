@@ -67,7 +67,9 @@ class HybridRetriever:
         self.reranker = reranker
         self.candidate_k, self.rrf_k = candidate_k, rrf_k
 
-    def retrieve(self, query: str, k: int = 5, mode: Mode = "hybrid") -> list[Retrieved]:
+    def retrieve(
+        self, query: str, k: int = 5, mode: Mode = "hybrid", rerank: bool = True
+    ) -> list[Retrieved]:
         lists: dict[str, list[str]] = {}
         if mode in ("hybrid", "dense"):
             qv = self.embedder.embed_query(query)
@@ -85,7 +87,7 @@ class HybridRetriever:
         fused = rrf(lists, self.rrf_k)[: self.candidate_k]
         results = [Retrieved(self.by_id[cid], s, r) for cid, s, r in fused]
 
-        if self.reranker and results:
+        if rerank and self.reranker and results:
             # Cross-encoder reads (query, chunk) together: slower but far more precise
             # than comparing two independent vectors, so we run it on ~20 candidates only.
             scores = self.reranker.score(query, [r.chunk.text for r in results])
