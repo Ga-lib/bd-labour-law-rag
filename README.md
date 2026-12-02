@@ -16,11 +16,15 @@ uv sync --group dev
 cp .env.example .env   # add your free Groq key
 uv run pytest
 
-# put the Act PDF at data/raw/bangladesh_labour_act_2006.pdf (see data/README.md), then:
+uv run python scripts/download_data.py           # source PDF, SHA-256 verified
 uv run python -m rag.ingest
 # pages=144 chapters=21 sections=355 schedules=5
 # structure  chunks= 467  words: median=143 max=331
 # fixed      chunks= 331  words: median=250 max=250
+uv run python -m rag.index                       # embed + BM25 (downloads models once)
+uv run python -m rag.ask "How many days notice must a permanent worker give to resign?"
+uv run python -m rag.ask --retrieve-only --mode bm25 "gratuity"
+uv run uvicorn rag.api.app:app                   # POST /ask {"question": "..."}
 ```
 
 ## License

@@ -7,6 +7,7 @@ to see what the system depends on, and secrets never get hard-coded.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,9 +22,16 @@ class Settings(BaseSettings):
 
     # Retrieval
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    use_reranker: bool = True
+    model_cache_dir: Path = Path(".cache/models")
     qdrant_path: Path = Path("qdrant_storage")
     collection_name: str = "bd_labour_law"
+    chunk_strategy: Literal["structure", "fixed"] = "structure"
+    retrieval_mode: Literal["hybrid", "dense", "bm25"] = "hybrid"
     top_k: int = Field(default=5, ge=1, le=50)
+    candidate_k: int = Field(default=20, ge=1, le=200)  # per retriever, before fusion/rerank
+    rrf_k: int = Field(default=60, ge=1)
 
     # Data
     raw_data_dir: Path = Path("data/raw")

@@ -1,0 +1,37 @@
+name: RAG smoke test
+
+# Runs the full pipeline on the real Act: download -> ingest -> embed -> retrieve -> answer.
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "scripts/**", "uv.lock", ".github/workflows/rag-smoke.yml"]
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: uv sync
+      - name: Cache embedding + reranker models
+        uses: actions/cache@v4
+        with:
+          path: .cache/models
+          key: models-bge-small-en-v1.5-ms-marco-MiniLM-L-6-v2
+      - name: Download source PDF (checksum verified)
+        run: uv run python scripts/download_data.py
+      - name: Ingest
+        run: uv run python -m rag.ingest
+      - name: Build indexes
+        run: uv run python -m rag.index
+      - name: Retrieval comparison + cited answers
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          set -o pipefail
+          uv run python scripts/smoke.py | tee -a "$GITHUB_STEP_SUMMARY"
