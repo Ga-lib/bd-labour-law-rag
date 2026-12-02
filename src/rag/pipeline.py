@@ -67,7 +67,11 @@ class RAGPipeline:
             CrossEncoderReranker(s.reranker_model, s.model_cache_dir) if rerank else None
         )
         retriever = HybridRetriever(chunks, embedder, store, bm25, reranker, s.candidate_k, s.rrf_k)
-        llm = GroqLLM(s.require_groq_key(), s.groq_model) if with_llm else None
+        llm = (
+            GroqLLM(s.require_groq_key(), s.groq_model, reasoning_effort=s.groq_reasoning_effort)
+            if with_llm
+            else None
+        )
         return cls(retriever, llm, s.top_k, mode or s.retrieval_mode)
 
     def ask(self, question: str) -> Answer:

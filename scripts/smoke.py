@@ -65,7 +65,7 @@ def main() -> int:
         print("\n_GROQ_API_KEY not set: skipping answer generation._")
         return 1 if misses else 0
 
-    llm = GroqLLM(key, s.groq_model)
+    llm = GroqLLM(key, s.groq_model, reasoning_effort=s.groq_reasoning_effort)
     print(f"\n## Answers ({s.groq_model}, hybrid+rerank, top-{k})\n")
     for q in [c[0] for c in CASES[:3]] + [OUT_OF_SCOPE]:
         a = generate_answer(q, retriever.retrieve(q, k, "hybrid"), llm)

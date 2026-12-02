@@ -18,7 +18,10 @@ class Settings(BaseSettings):
 
     # LLM (Groq free tier). SecretStr hides the key in logs and reprs.
     groq_api_key: SecretStr | None = None
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
+    # gpt-oss models reason before answering; "low" is enough for grounded QA over
+    # a few short sources and keeps free-tier token usage down.
+    groq_reasoning_effort: Literal["low", "medium", "high"] = "low"
 
     # Retrieval
     embedding_model: str = "BAAI/bge-small-en-v1.5"

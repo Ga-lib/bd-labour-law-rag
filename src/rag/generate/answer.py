@@ -106,16 +106,21 @@ def generate_answer(question: str, hits: list[Retrieved], llm: LLM) -> Answer:
 
 
 class GroqLLM:
-    def __init__(self, api_key: str, model: str, temperature: float = 0.0):
+    def __init__(
+        self, api_key: str, model: str, temperature: float = 0.0, reasoning_effort: str = "low"
+    ):
         from groq import Groq
 
         self.client = Groq(api_key=api_key, max_retries=3)
         self.model, self.temperature = model, temperature
+        # reasoning_effort only applies to reasoning models (gpt-oss family)
+        self.extra = {"reasoning_effort": reasoning_effort} if "gpt-oss" in model else {}
 
     def complete(self, system: str, user: str) -> str:
         r = self.client.chat.completions.create(
             model=self.model,
             temperature=self.temperature,  # deterministic-as-possible for a legal QA tool
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            **self.extra,
         )
         return r.choices[0].message.content or ""
