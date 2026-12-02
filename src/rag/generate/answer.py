@@ -9,6 +9,8 @@ refusal sentence, so "I don't know" is detectable rather than buried in prose.
 from __future__ import annotations
 
 import re
+import time
+from collections import deque
 from typing import Protocol
 
 from pydantic import BaseModel
@@ -113,22 +115,67 @@ def generate_answer(question: str, hits: list[Retrieved], llm: LLM) -> Answer:
     return postprocess(question, raw, hits)
 
 
+class TokenRateLimiter:
+    """Sliding-window limiter: keep tokens used in any 60 s window under `tpm`.
+
+    Free-tier Groq allows 8K tokens/min per model. Waiting before a call is cheaper
+    than hitting 429s and backing off, and keeps a long evaluation run predictable.
+    """
+
+    def __init__(self, tpm: int, clock=time.monotonic, sleep=time.sleep):
+        self.tpm, self.clock, self.sleep = tpm, clock, sleep
+        self.events: deque[tuple[float, int]] = deque()
+
+    def _used(self, now: float) -> int:
+        while self.events and now - self.events[0][0] >= 60:
+            self.events.popleft()
+        return sum(t for _, t in self.events)
+
+    def wait(self, estimate: int) -> None:
+        estimate = min(estimate, self.tpm)
+        while self._used(self.clock()) + estimate > self.tpm:
+            oldest = self.events[0][0]
+            self.sleep(max(0.5, 60 - (self.clock() - oldest)))
+
+    def record(self, tokens: int) -> None:
+        self.events.append((self.clock(), tokens))
+
+
 class GroqLLM:
     def __init__(
-        self, api_key: str, model: str, temperature: float = 0.0, reasoning_effort: str = "low"
+        self,
+        api_key: str,
+        model: str,
+        temperature: float = 0.0,
+        reasoning_effort: str = "low",
+        json_mode: bool = False,
+        tpm: int | None = None,
     ):
         from groq import Groq
 
-        self.client = Groq(api_key=api_key, max_retries=3)
+        self.client = Groq(api_key=api_key, max_retries=6)
         self.model, self.temperature = model, temperature
         # reasoning_effort only applies to reasoning models (gpt-oss family)
-        self.extra = {"reasoning_effort": reasoning_effort} if "gpt-oss" in model else {}
+        self.extra: dict = {"reasoning_effort": reasoning_effort} if "gpt-oss" in model else {}
+        if json_mode:
+            self.extra["response_format"] = {"type": "json_object"}
+        self.limiter = TokenRateLimiter(tpm) if tpm else None
+        self.usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0}
 
     def complete(self, system: str, user: str) -> str:
+        if self.limiter:  # rough estimate: ~4 chars/token in, plus room for the reply
+            self.limiter.wait((len(system) + len(user)) // 4 + 1200)
         r = self.client.chat.completions.create(
             model=self.model,
             temperature=self.temperature,  # deterministic-as-possible for a legal QA tool
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             **self.extra,
         )
+        u = r.usage
+        if u:
+            self.usage["prompt_tokens"] += u.prompt_tokens
+            self.usage["completion_tokens"] += u.completion_tokens
+            if self.limiter:
+                self.limiter.record(u.total_tokens)
+        self.usage["calls"] += 1
         return r.choices[0].message.content or ""

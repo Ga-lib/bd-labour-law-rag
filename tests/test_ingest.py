@@ -111,6 +111,8 @@ def test_fixed_chunks_overlap_and_cover_all_words():
     chunks = fixed_chunks(secs, size=20, overlap=5)
     assert all(len(c.body.split()) <= 20 for c in chunks)
     assert chunks[0].body.split()[-5:] == chunks[1].body.split()[:5]
+    assert len(chunks[0].covered_sections) > 1  # a 20-word window straddles sections
+    assert chunks[0].covered_sections[0] == chunks[0].section_id
     covered = len(chunks[0].body.split()) + sum(len(c.body.split()) - 5 for c in chunks[1:])
     assert covered == total
 

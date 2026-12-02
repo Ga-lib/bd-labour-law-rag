@@ -79,6 +79,7 @@ def _make(sec: Section, idx: int, subs: list[str], body: str, strategy: str) -> 
         page_start=sec.page_start,
         page_end=sec.page_end,
         strategy=strategy,
+        covered_sections=[sec.section_id],
     )
 
 
@@ -141,8 +142,10 @@ def fixed_chunks(
     for k, start in enumerate(range(0, len(words), step)):
         sec = sections[owner[start]]
         body = " ".join(words[start : start + size])
+        covered = list(dict.fromkeys(sections[i].section_id for i in owner[start : start + size]))
         c = _make(sec, k, [], body, "fixed")
-        chunks.append(c.model_copy(update={"text": body, "chunk_id": f"f-{k}"}))
+        update = {"text": body, "chunk_id": f"f-{k}", "covered_sections": covered}
+        chunks.append(c.model_copy(update=update))
         if start + size >= len(words):
             break
     return chunks

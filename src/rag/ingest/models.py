@@ -30,6 +30,10 @@ class Chunk(BaseModel):
     page_start: int
     page_end: int
     strategy: str  # "structure" or "fixed"
+    # Every section whose text appears in this chunk. Equals [section_id] for structure
+    # chunks; a fixed window can straddle several. Evaluation matches on this field so
+    # the baseline gets credit for any section it actually contains.
+    covered_sections: list[str] = Field(default_factory=list)
 
     @property
     def n_words(self) -> int:

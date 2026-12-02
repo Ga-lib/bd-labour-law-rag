@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     # gpt-oss models reason before answering; "low" is enough for grounded QA over
     # a few short sources and keeps free-tier token usage down.
     groq_reasoning_effort: Literal["low", "medium", "high"] = "low"
+    # Evaluation judge: a different model from the generator (no self-grading), with its
+    # own free-tier quota. Medium effort: claim-by-claim checking benefits from reasoning.
+    judge_model: str = "openai/gpt-oss-20b"
+    judge_reasoning_effort: Literal["low", "medium", "high"] = "medium"
+    groq_tpm_limit: int = 7500  # stay under the free tier's 8K tokens/minute per model
 
     # Retrieval
     embedding_model: str = "BAAI/bge-small-en-v1.5"
