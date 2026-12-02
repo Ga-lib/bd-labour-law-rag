@@ -24,11 +24,17 @@ def main() -> None:
     DEST.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(URL, headers={"User-Agent": "bd-labour-law-rag/0.1"})
     with urllib.request.urlopen(req, timeout=60) as r:
+        ctype = r.headers.get("Content-Type", "?")
         DEST.write_bytes(r.read())
     got = sha256(DEST)
     if got != SHA256:
+        data = DEST.read_bytes()
         DEST.unlink()
-        sys.exit(f"checksum mismatch: expected {SHA256}, got {got}")
+        sys.exit(
+            f"checksum mismatch: expected {SHA256}, got {got}\n"
+            f"  content-type={ctype} size={len(data):,} bytes head={data[:16]!r}\n"
+            f"  (a non-PDF head usually means the host served a bot-check page)"
+        )
     print(f"downloaded {DEST} ({DEST.stat().st_size:,} bytes), checksum ok")
 
 
