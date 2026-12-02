@@ -1,0 +1,28 @@
+{
+  "summary": {
+    "n_in_scope": 40,
+    "n_out_of_scope": 6,
+    "n_judged": 40,
+    "faithfulness": 0.95,
+    "context_precision": 0.863,
+    "context_recall": 0.95,
+    "answer_correctness": 0.912,
+    "citation_accuracy": 0.95,
+    "false_refusal_rate": 0.025,
+    "oos_refusal_rate": 1.0,
+    "invalid_citation_answers": 1,
+    "median_latency_s": 2.04
+  },
+  "usage": {
+    "generator": {
+      "calls": 46,
+      "prompt_tokens": 63351,
+      "completion_tokens": 3935
+    },
+    "judge": {
+      "calls": 40,
+      "prompt_tokens": 61144,
+      "completion_tokens": 35930
+    }
+  }
+}

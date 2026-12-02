@@ -1,0 +1,58 @@
+{
+  "k": 5,
+  "n_questions": 40,
+  "results": {
+    "structure": {
+      "dense": {
+        "hit@5": 0.925,
+        "recall@5": 0.925,
+        "mrr": 0.82,
+        "ms_per_query": 7.0
+      },
+      "bm25": {
+        "hit@5": 0.825,
+        "recall@5": 0.825,
+        "mrr": 0.688,
+        "ms_per_query": 1.0
+      },
+      "hybrid": {
+        "hit@5": 0.9,
+        "recall@5": 0.9,
+        "mrr": 0.827,
+        "ms_per_query": 8.1
+      },
+      "hybrid+rerank": {
+        "hit@5": 0.95,
+        "recall@5": 0.95,
+        "mrr": 0.867,
+        "ms_per_query": 1479.4
+      }
+    },
+    "fixed": {
+      "dense": {
+        "hit@5": 0.85,
+        "recall@5": 0.85,
+        "mrr": 0.629,
+        "ms_per_query": 7.1
+      },
+      "bm25": {
+        "hit@5": 0.875,
+        "recall@5": 0.875,
+        "mrr": 0.675,
+        "ms_per_query": 0.8
+      },
+      "hybrid": {
+        "hit@5": 0.85,
+        "recall@5": 0.85,
+        "mrr": 0.669,
+        "ms_per_query": 8.5
+      },
+      "hybrid+rerank": {
+        "hit@5": 0.9,
+        "recall@5": 0.9,
+        "mrr": 0.747,
+        "ms_per_query": 1273.0
+      }
+    }
+  }
+}
