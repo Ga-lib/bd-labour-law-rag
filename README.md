@@ -15,6 +15,12 @@ Grounded question answering over the **Bangladesh Labour Act, 2006**. Every answ
 uv sync --group dev
 cp .env.example .env   # add your free Groq key
 uv run pytest
+
+# put the Act PDF at data/raw/bangladesh_labour_act_2006.pdf (see data/README.md), then:
+uv run python -m rag.ingest
+# pages=144 chapters=21 sections=355 schedules=5
+# structure  chunks= 467  words: median=143 max=331
+# fixed      chunks= 331  words: median=250 max=250
 ```
 
 ## License

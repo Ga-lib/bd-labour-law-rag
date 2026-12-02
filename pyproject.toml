@@ -8,6 +8,7 @@ license = { text = "MIT" }
 dependencies = [
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
+    "pymupdf>=2.2",
 ]
 
 [dependency-groups]
