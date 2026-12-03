@@ -101,7 +101,7 @@ def test_structure_chunks_split_on_subsections_with_citations():
 def test_small_sections_are_single_chunks():
     chunks = structure_chunks(_parse(), max_words=300)
     assert sorted({c.section_id for c in chunks}) == sorted({s.section_id for s in _parse()})
-    assert len(chunks) == len(_parse())
+    assert len(chunks) == len(_parse()) + 1  # s.2 (Definitions) is split per clause
     assert next(c for c in chunks if c.section_id == "Schedule 1").citation == "Schedule 1"
 
 
@@ -132,3 +132,11 @@ def test_real_pdf_coverage():
     assert sum(s.section_id.startswith("Schedule") for s in secs) == 5
     s100 = next(s for s in secs if s.section_id == "100")
     assert s100.title == "Daily working hour" and s100.chapter == "IX" and s100.page_start == 46
+
+
+def test_definitions_get_one_chunk_per_clause():
+    chunks = structure_chunks(_parse(), max_words=300)  # budget would fit all of s.2 in one
+    two = [c for c in chunks if c.section_id == "2"]
+    assert [c.citation for c in two] == ["§2(1)", "§2(2)"]
+    assert two[0].body.startswith("In this Act,-")  # preamble stays with clause (1)
+    assert all(len(c.subsections) == 1 for c in two)

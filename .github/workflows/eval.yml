@@ -1,12 +1,18 @@
 name: RAG evaluation
 
-# Full evaluation on the labelled set. Runs when the evaluation code or questions change,
-# or manually from the Actions tab. Uses the free Groq tier (rate-limited, ~20-30 min).
+# Evaluation on the labelled set. A full run uses ~165K free-tier Groq tokens (~20 min),
+# so it runs on push only when the questions change; otherwise start it from the Actions
+# tab. "retrieval_only" skips the LLM entirely (free, ~5 min).
 on:
   push:
     branches: [main]
-    paths: ["eval/run_eval.py", "eval/questions.jsonl", "src/rag/eval/**", ".github/workflows/eval.yml"]
+    paths: ["eval/questions.jsonl"]
   workflow_dispatch:
+    inputs:
+      retrieval_only:
+        description: "Retrieval metrics only (no LLM calls)"
+        type: boolean
+        default: false
 
 concurrency:
   group: eval
@@ -32,7 +38,7 @@ jobs:
       - name: Evaluate
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-        run: uv run python eval/run_eval.py
+        run: uv run python eval/run_eval.py ${{ inputs.retrieval_only && '--retrieval-only' || '' }}
       - name: Publish summary
         if: always()
         run: |

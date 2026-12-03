@@ -83,9 +83,23 @@ def _make(sec: Section, idx: int, subs: list[str], body: str, strategy: str) -> 
     )
 
 
+def _is_lookup(sec: Section) -> bool:
+    """Definitions sections are lookup tables, not prose: each clause defines a different
+    term, so packing several into one chunk dilutes every one of them in the embedding."""
+    return sec.title.lower().startswith("definition")
+
+
 def structure_chunks(sections: list[Section], max_words: int = DEFAULT_MAX_WORDS) -> list[Chunk]:
     chunks: list[Chunk] = []
     for sec in sections:
+        if _is_lookup(sec):
+            # One chunk per definition (a preamble before clause (1) rides with clause (1)).
+            pieces = _split_subsections(sec.text)
+            if len(pieces) > 1 and pieces[0][0] is None:
+                pieces = [(pieces[1][0], pieces[0][1] + "\n" + pieces[1][1]), *pieces[2:]]
+            for idx, (num, body) in enumerate(pieces):
+                chunks.append(_make(sec, idx, [num] if num else [], body, "structure"))
+            continue
         if len(sec.text.split()) <= max_words:
             chunks.append(_make(sec, 0, [], sec.text, "structure"))
             continue
