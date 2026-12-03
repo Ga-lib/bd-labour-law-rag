@@ -33,7 +33,7 @@ Measured on 46 hand-labelled questions (40 answerable, 6 out of scope). The [ful
 | **Faithfulness** (claims supported by retrieved text) | **0.95** |
 | Context recall / context precision | 0.95 / 0.86 |
 | Answer cites a correct section | 0.95 |
-| Correct section in top-5 retrieved (Hit@5) | 0.95 |
+| Correct section in top-5 retrieved (Hit@5) | 0.975 |
 | Refuses out-of-scope questions | **6 / 6** |
 | Wrongly refuses an answerable question | 1 / 40 |
 | Median end-to-end latency | 2.0 s |
@@ -71,7 +71,7 @@ flowchart LR
 
 ## Engineering decisions
 
-**Chunk by legal structure, not by character count.** The parser finds 355 sections across 21 chapters and 5 Schedules (the only gap is §253–262, which the Act repealed). A section is one chunk, and a long section is split only at sub-section boundaries `(1)`, `(2)`, so a rule is never cut in half and no overlap is needed. Each chunk is embedded with a header such as `Chapter II: Conditions of Employment and Service | Section 27. Termination of employment by workers`. Retrieval MRR rises from **0.75 to 0.87** compared with 250-word fixed windows, under the same retriever.
+**Chunk by legal structure, not by character count.** The parser finds 355 sections across 21 chapters and 5 Schedules (the only gap is §253–262, which the Act repealed). A section is one chunk, and a long section is split only at sub-section boundaries `(1)`, `(2)`, so a rule is never cut in half and no overlap is needed. Each chunk is embedded with a header such as `Chapter II: Conditions of Employment and Service | Section 27. Termination of employment by workers`. Retrieval MRR rises from **0.75 to 0.90** compared with 250-word fixed windows, under the same retriever. The Definitions section is chunked one definition per chunk, because each clause defines a different term.
 
 **Hybrid retrieval, fused by rank.** Dense embeddings understand paraphrase (*"can a child work?"* → §34). BM25 catches exact legal terms and numbers (*"section 234"*, *"gratuity"*). Their scores are on unrelated scales, so they are combined with Reciprocal Rank Fusion, `Σ 1/(60 + rank)`, rather than by adding scores. A cross-encoder then rereads the top 20 candidates together with the question.
 
@@ -87,21 +87,24 @@ The [question set](eval/questions.jsonl) has 46 questions: 19 numeric, 15 factua
 
 | Chunking | Retriever | Hit@5 | Recall@5 | MRR | ms/query |
 |---|---|---|---|---|---|
-| structure | dense | 0.925 | 0.925 | 0.820 | 7 |
-| structure | BM25 | 0.825 | 0.825 | 0.688 | 1 |
-| structure | hybrid (RRF) | 0.900 | 0.900 | 0.827 | 8 |
-| **structure** | **hybrid + rerank** | **0.950** | **0.950** | **0.867** | 1,479 |
-| fixed 250w | dense | 0.850 | 0.850 | 0.629 | 7 |
+| structure | dense | 0.975 | 0.975 | 0.871 | 8 |
+| structure | BM25 | 0.875 | 0.875 | 0.726 | 1 |
+| structure | hybrid (RRF) | 0.950 | 0.950 | 0.865 | 9 |
+| **structure** | **hybrid + rerank** | **0.975** | **0.975** | **0.904** | 1,502 |
+| fixed 250w | dense | 0.850 | 0.850 | 0.629 | 8 |
 | fixed 250w | BM25 | 0.875 | 0.875 | 0.675 | 1 |
 | fixed 250w | hybrid (RRF) | 0.850 | 0.850 | 0.669 | 9 |
-| fixed 250w | hybrid + rerank | 0.900 | 0.900 | 0.747 | 1,273 |
+| fixed 250w | hybrid + rerank | 0.900 | 0.900 | 0.747 | 1,093 |
 
 Fixed windows are credited for every section they overlap, so the baseline is judged generously. Two findings:
 
 - **Structure-aware chunking beats fixed windows** with every retriever except BM25.
 - **Hybrid without reranking does not beat dense here.** BM25 is the weaker retriever on paraphrased questions, and RRF gives it an equal vote. The reranker is what turns the combined candidate pool into the best result. It costs about 1.5 s per query on a 2-core CI runner, which is the main latency trade-off.
+- **One chunk per definition fixed a retrieval miss.** The first run packed 7–10 definitions of §2 into each chunk, and "Who is an adolescent?" never found §2(8). Splitting §2 per clause raised hybrid + rerank MRR from 0.867 to 0.904, while the fixed-size baseline did not move, which rules out run-to-run noise.
 
 ### Generation (production config)
+
+These numbers come from the run before the definitions fix. A full re-run needs a day of free-tier quota.
 
 The generator is `openai/gpt-oss-120b` (low reasoning effort). The judge is `openai/gpt-oss-20b`, a different model, so the system is not grading itself. The metrics follow the RAGAS definitions:
 
@@ -116,12 +119,12 @@ To fit the free tier's 8K tokens per minute, the judge returns every verdict in 
 
 | Question | Outcome | Cause |
 |---|---|---|
-| *Who is an adolescent under the Act?* | Refused (safely, nothing invented) | **Retrieval miss.** §2(8) sits in a chunk with 11 other definitions, which weakens its embedding. |
+| *Who is an adolescent under the Act?* | Refused (safely, nothing invented) | **Retrieval miss, now fixed.** §2(8) sat in a chunk with other definitions, which weakened its embedding. One chunk per definition now retrieves it. |
 | *Which companies must have a participation fund?* | Faithful but off-target | **Retrieval miss.** §232 is titled "Application of the Chapter" and shares no words with the question. |
 | *What does the employer pay if a worker dies?* | Partial | Gave the 45-day rate but omitted the 30-day rate for deaths not at work. |
 | *Sick leave entitlement* / *compare sick and casual leave* | Partial | Correct figures, but conditions left out (newspaper-worker exception, medical certificate). |
 
-Both misses are retrieval failures. The generator refused or stayed faithful rather than inventing an answer. The next fix is to give each definition clause in §2 its own chunk, and to add Chapter titles to the BM25 text.
+Both misses were retrieval failures. The generator refused or stayed faithful rather than inventing an answer. The definitions miss is fixed. The §232 miss remains: the question shares no words with the section's title, which a query-rewriting step could address.
 
 ## Quick start
 
@@ -131,7 +134,7 @@ uv sync --group dev
 cp .env.example .env                              # add a free key from console.groq.com
 
 uv run python scripts/download_data.py            # source PDF, SHA-256 verified
-uv run python -m rag.ingest                       # 355 sections -> 467 chunks
+uv run python -m rag.ingest                       # 355 sections -> 538 chunks
 uv run python -m rag.index                        # embeddings + BM25 (models download once)
 
 uv run python -m rag.ask "What rate must be paid for overtime work?"
