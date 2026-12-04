@@ -8,6 +8,8 @@
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
+**▶ Live demo: [bd-labour-law-rag.onrender.com](https://bd-labour-law-rag.onrender.com)** (free server: the first question after a quiet spell takes about a minute while it wakes up; the demo runs without the cross-encoder reranker to fit in 512 MB of RAM)
+
 Workers and HR officers in Bangladesh ask questions like *"How much notice do I have to give?"* or *"What is the overtime rate?"*. The answer is in a 144-page Act, and a wrong answer has real consequences. This system answers in plain English, cites the section and page for every claim, and says so when the Act does not cover the question.
 
 ```text
@@ -158,6 +160,10 @@ uv run uvicorn rag.api.app:app                    # POST /ask {"question": "..."
 uv run pytest                                     # 41 offline tests, no models or keys needed
 uv run python eval/run_eval.py --retrieval-only   # retrieval benchmark, free
 ```
+
+### Live demo deployment
+
+The demo at [bd-labour-law-rag.onrender.com](https://bd-labour-law-rag.onrender.com) is a Render free web service built from [`space/Dockerfile`](space/Dockerfile) via [`render.yaml`](render.yaml). The image downloads the Act, then parses, chunks, embeds and indexes it at build time, so the container starts with the index ready. `GET /` serves a one-page chat UI with clickable citation markers. The API keeps the free-tier LLM quota safe with a per-client limit (6 questions a minute) and a daily cap. The free plan has 512 MB of RAM; with the cross-encoder loaded next to the embedder the service ran out of memory, so the demo sets `USE_RERANKER=false`. Warm answers take about a second.
 
 ## Project structure
 
