@@ -3,10 +3,8 @@ name: Deploy demo (Hugging Face Space)
 # Pushes the app to a Hugging Face Space, which builds the Docker image (including the
 # search index) and serves the demo. Needs repository secrets HF_TOKEN (write) and
 # GROQ_API_KEY (copied into the Space as a secret).
+# Manual only: Hugging Face now requires a PRO plan for Docker Spaces.
 on:
-  push:
-    branches: [main]
-    paths: ["src/**", "space/**", "scripts/**", "uv.lock"]
   workflow_dispatch:
 
 concurrency:
