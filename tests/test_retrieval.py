@@ -148,3 +148,33 @@ def test_api_ask(retriever):
     assert r.status_code == 200 and r.json()["citations"][0]["citation"] == "§100"
     assert client.post("/ask", json={"question": "x"}).status_code == 422
     api_module.app.dependency_overrides.clear()
+
+
+def test_demo_page_and_rate_limit(retriever):
+    pipe = RAGPipeline(retriever, FakeLLM("Eight hours [1]."), top_k=2, mode="hybrid")
+    api_module.app.dependency_overrides[api_module.get_pipeline] = lambda: pipe
+    old = api_module.limiter
+    api_module.limiter = api_module.RateLimiter(per_minute=2, per_day=100)
+    client = TestClient(api_module.app)
+    page = client.get("/")
+    assert page.status_code == 200 and "Ask the Labour Act" in page.text
+    hdr = {"x-forwarded-for": "203.0.113.7"}
+    for _ in range(2):
+        assert (
+            client.post("/ask", json={"question": "daily hours?"}, headers=hdr).status_code == 200
+        )
+    r = client.post("/ask", json={"question": "daily hours?"}, headers=hdr)
+    assert r.status_code == 429 and "minute" in r.json()["detail"]
+    other = {"x-forwarded-for": "198.51.100.9"}  # a different client is not affected
+    assert client.post("/ask", json={"question": "daily hours?"}, headers=other).status_code == 200
+    api_module.limiter = old
+    api_module.app.dependency_overrides.clear()
+
+
+def test_daily_cap_applies_across_clients():
+    t = [0.0]
+    lim = api_module.RateLimiter(per_minute=10, per_day=3, clock=lambda: t[0])
+    assert [lim.check(c) for c in "abc"] == [None, None, None]
+    assert "daily" in lim.check("d")
+    t[0] = 86_401
+    assert lim.check("d") is None

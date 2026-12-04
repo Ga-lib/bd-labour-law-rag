@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask the Bangladesh Labour Act</title>
+<style>
+  :root {
+    --ink: #1c1b19; --muted: #6b6760; --line: #e4e0d8; --paper: #faf8f4; --card: #ffffff;
+    --accent: #0f5c4d; --accent-soft: #e5f1ee; --warn: #8a4b0f; --warn-soft: #fbf0e3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+         font: 16px/1.6 Georgia, "Iowan Old Style", "Times New Roman", serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
+  .eyebrow { font: 600 12px/1 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase;
+             color: var(--accent); }
+  h1 { font-size: 34px; line-height: 1.15; margin: 10px 0 10px; font-weight: 600; }
+  .lead { color: var(--muted); margin: 0 0 28px; }
+  form { display: flex; gap: 10px; }
+  input { flex: 1; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px;
+          font: 16px system-ui, sans-serif; background: var(--card); color: var(--ink); }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  button { padding: 0 20px; border: 0; border-radius: 10px; background: var(--accent); color: #fff;
+           font: 600 15px system-ui, sans-serif; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: wait; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 32px; }
+  .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px;
+          font: 13px system-ui, sans-serif; color: var(--ink); cursor: pointer; }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+  .q { font: 600 13px system-ui, sans-serif; color: var(--muted); margin-bottom: 10px; }
+  .answer { font-size: 18px; white-space: pre-wrap; }
+  sup a { color: var(--accent); text-decoration: none; font: 700 11px system-ui, sans-serif;
+          background: var(--accent-soft); border-radius: 4px; padding: 1px 4px; margin-left: 1px; }
+  .refused { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 12px 14px; }
+  .sources { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px;
+             font: 14px/1.5 system-ui, sans-serif; }
+  .sources li { margin: 4px 0; } .sources b { color: var(--accent); }
+  .meta { color: var(--muted); font: 12px system-ui, sans-serif; margin-top: 14px; }
+  .error { color: var(--warn); font: 14px system-ui, sans-serif; }
+  footer { margin-top: 40px; color: var(--muted); font: 13px/1.6 system-ui, sans-serif; }
+  footer a { color: var(--accent); }
+  .hidden { display: none; }
+  @media (max-width: 560px) { h1 { font-size: 27px; } form { flex-direction: column; }
+    button { padding: 13px; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="eyebrow">Bangladesh Labour Act, 2006</div>
+  <h1>Ask the Labour Act</h1>
+  <p class="lead">Plain-English answers in which every claim cites the section and page it comes from.
+    If the Act doesn't cover your question, it says so instead of guessing.</p>
+
+  <form id="f">
+    <input id="q" maxlength="500" autocomplete="off"
+           placeholder="e.g. How many days of sick leave does a worker get?" required>
+    <button id="go" type="submit">Ask</button>
+  </form>
+  <div class="examples" id="ex"></div>
+
+  <section id="out" class="card hidden" aria-live="polite"></section>
+
+  <footer>
+    Retrieval-augmented generation over the Act as amended up to 2018: hybrid BM25 + dense search,
+    reranking, and citations checked in code. Evaluated at 0.96 answer correctness and 1.00 faithfulness
+    on a labelled question set.
+    <br><a href="https://github.com/Ga-lib/bd-labour-law-rag">Source code and evaluation</a> ·
+    built by <a href="https://github.com/Ga-lib">Wakib</a> · information, not legal advice.
+  </footer>
+</main>
+<script>
+const EXAMPLES = [
+  "How many days of notice must a permanent worker give to resign?",
+  "What rate must be paid for overtime work?",
+  "How long is maternity leave?",
+  "Who is an adolescent under the Act?",
+  "What is the corporate income tax rate?"
+];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+for (const e of EXAMPLES) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "chip"; b.textContent = e;
+  b.onclick = () => { $("q").value = e; ask(e); };
+  $("ex").appendChild(b);
+}
+
+function render(q, a, ms) {
+  const marked = esc(a.answer).replace(/\[(\d{1,2})\]/g,
+    (m, n) => `<sup><a href="#src-${n}" title="Source ${n}">${n}</a></sup>`);
+  const body = a.refused ? `<div class="refused">${esc(a.answer)}</div>`
+                         : `<div class="answer">${marked}</div>`;
+  const src = a.citations.length ? `<ol class="sources">` + a.citations.map((c) =>
+    `<li id="src-${c.marker}" value="${c.marker}"><b>${esc(c.citation)}</b> ${esc(c.section_title)}` +
+    ` <span style="color:var(--muted)">· p. ${esc(c.pages)}</span></li>`).join("") + `</ol>` : "";
+  $("out").innerHTML = `<div class="q">${esc(q)}</div>${body}${src}` +
+    `<div class="meta">Answered in ${(ms / 1000).toFixed(1)} s</div>`;
+}
+
+async function ask(q) {
+  $("go").disabled = true; $("go").textContent = "Searching…";
+  $("out").classList.remove("hidden");
+  $("out").innerHTML = `<div class="q">${esc(q)}</div><div class="meta">Searching the Act…</div>`;
+  const t = performance.now();
+  try {
+    const r = await fetch("ask", { method: "POST", headers: {"Content-Type": "application/json"},
+                                   body: JSON.stringify({question: q}) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Please rephrase the question.");
+    render(q, data, performance.now() - t);
+  } catch (err) {
+    $("out").innerHTML = `<div class="q">${esc(q)}</div><div class="error">${esc(err.message)}</div>`;
+  } finally {
+    $("go").disabled = false; $("go").textContent = "Ask";
+  }
+}
+
+$("f").onsubmit = (e) => { e.preventDefault(); const q = $("q").value.trim(); if (q.length >= 3) ask(q); };
+</script>
+</body>
+</html>

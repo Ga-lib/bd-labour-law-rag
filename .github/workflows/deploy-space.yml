@@ -1,0 +1,54 @@
+name: Deploy demo (Hugging Face Space)
+
+# Pushes the app to a Hugging Face Space, which builds the Docker image (including the
+# search index) and serves the demo. Needs repository secrets HF_TOKEN (write) and
+# GROQ_API_KEY (copied into the Space as a secret).
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "space/**", "scripts/**", "uv.lock"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-space
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check secrets
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "::warning::HF_TOKEN not set; skipping deploy"; echo "skip=1" >> "$GITHUB_ENV"; }
+      - uses: astral-sh/setup-uv@v6
+        if: env.skip != '1'
+        with:
+          python-version: "3.12"
+      - name: Upload to the Space
+        id: deploy
+        if: env.skip != '1'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: uvx --from huggingface_hub python scripts/deploy_space.py
+      - name: Wait for the Space to build and answer
+        if: env.skip != '1'
+        env:
+          APP_URL: ${{ steps.deploy.outputs.app_url }}
+        run: |
+          echo "Waiting for $APP_URL (the first build embeds the Act; ~5-15 min)"
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$APP_URL/health" || true)
+            [ "$code" = "200" ] && break
+            sleep 20
+          done
+          [ "$code" = "200" ] || { echo "::error::Space not healthy (last HTTP $code)"; exit 1; }
+          curl -s -X POST "$APP_URL/ask" -H "Content-Type: application/json" \
+            -d '{"question":"How many days of notice must a permanent worker give to resign?"}' \
+            | tee answer.json | head -c 600; echo
+          python3 -c "import json;a=json.load(open('answer.json'));assert a['citations'], a"
+          echo "### Live demo: $APP_URL" >> "$GITHUB_STEP_SUMMARY"
