@@ -29,14 +29,15 @@ Measured on 46 hand-labelled questions (40 answerable, 6 out of scope). The [ful
 
 | | Score |
 |---|---|
-| **Answer correctness** (vs. expert reference) | **0.91** |
-| **Faithfulness** (claims supported by retrieved text) | **0.95** |
-| Context recall / context precision | 0.95 / 0.86 |
-| Answer cites a correct section | 0.95 |
+| **Answer correctness** (vs. expert reference) | **0.96** |
+| **Faithfulness** (claims supported by retrieved text) | **1.00** |
+| Context recall / context precision | 0.96 / 0.90 |
+| Answer cites a correct section | 0.975 |
 | Correct section in top-5 retrieved (Hit@5) | 0.975 |
 | Refuses out-of-scope questions | **6 / 6** |
-| Wrongly refuses an answerable question | 1 / 40 |
-| Median end-to-end latency | 2.0 s |
+| Wrongly refuses an answerable question | 0 / 40 |
+| Invented citation markers | 0 |
+| Median end-to-end latency | 1.7 s |
 
 Everything runs on free tools: open-source models on CPU, embedded Qdrant, and the Groq free tier.
 
@@ -104,7 +105,19 @@ Fixed windows are credited for every section they overlap, so the baseline is ju
 
 ### Generation (production config)
 
-These numbers come from the run before the definitions fix. A full re-run needs a day of free-tier quota.
+Results after the definitions-chunking fix, compared with the first run:
+
+| Metric | First run | After the fix |
+|---|---|---|
+| Answer correctness | 0.912 | **0.963** |
+| Faithfulness | 0.950 | **1.000** |
+| Context precision | 0.863 | 0.897 |
+| Context recall | 0.950 | 0.958 |
+| Answer cites an expected section | 0.950 | 0.975 |
+| False refusals (in-scope) | 1 / 40 | 0 / 40 |
+| Answers with invented citation markers | 1 | 0 |
+
+The false refusal and its correctness gain come directly from the fix (the definitions question). Each run is a single pass at temperature 0, so smaller differences may partly be run-to-run variation.
 
 The generator is `openai/gpt-oss-120b` (low reasoning effort). The judge is `openai/gpt-oss-20b`, a different model, so the system is not grading itself. The metrics follow the RAGAS definitions:
 
@@ -113,18 +126,19 @@ The generator is `openai/gpt-oss-120b` (low reasoning effort). The judge is `ope
 - **Context recall:** the share of reference statements found in the contexts.
 - **Answer correctness:** 1 / 0.5 / 0 against the reference.
 
-To fit the free tier's 8K tokens per minute, the judge returns every verdict in one JSON call per question, and the scores are computed in [tested code](src/rag/eval/metrics.py). A full run uses about 165K tokens and takes about 20 minutes.
+To fit the free tier's 8K tokens per minute, the judge returns every verdict in one JSON call per question, and the scores are computed in [tested code](src/rag/eval/metrics.py). A full run uses about 160K tokens and takes 20–40 minutes, depending on rate limits.
 
 ### Error analysis
 
+The three answers that are not fully correct, from the latest run:
+
 | Question | Outcome | Cause |
 |---|---|---|
-| *Who is an adolescent under the Act?* | Refused (safely, nothing invented) | **Retrieval miss, now fixed.** §2(8) sat in a chunk with other definitions, which weakened its embedding. One chunk per definition now retrieves it. |
-| *Which companies must have a participation fund?* | Faithful but off-target | **Retrieval miss.** §232 is titled "Application of the Chapter" and shares no words with the question. |
-| *What does the employer pay if a worker dies?* | Partial | Gave the 45-day rate but omitted the 30-day rate for deaths not at work. |
-| *Sick leave entitlement* / *compare sick and casual leave* | Partial | Correct figures, but conditions left out (newspaper-worker exception, medical certificate). |
+| *Which companies must have a participation fund?* | Partial | **Retrieval miss.** §232 is titled "Application of the Chapter" and shares no words with the question, so the answer describes the fund but not which companies qualify. |
+| *What does the employer pay if a worker dies?* | Partial | Gave the 45-day rate for deaths at work but omitted the 30-day rate for other deaths. |
+| *Compare sick leave and casual leave* | Partial | Correct figures, but the medical-certificate condition was left out. |
 
-Both misses were retrieval failures. The generator refused or stayed faithful rather than inventing an answer. The definitions miss is fixed. The §232 miss remains: the question shares no words with the section's title, which a query-rewriting step could address.
+Fixed since the first run: *"Who is an adolescent under the Act?"* was refused because §2(8) sat in a chunk with other definitions. One chunk per definition now retrieves it, and the answer is judged correct. The remaining retrieval miss (§232) could be addressed by rewriting queries into the Act's own vocabulary before searching.
 
 ## Quick start
 
