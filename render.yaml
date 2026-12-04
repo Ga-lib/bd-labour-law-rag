@@ -1,0 +1,16 @@
+# Render Blueprint for the live demo (free web service; no credit card).
+services:
+  - type: web
+    name: bd-labour-law-rag
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./space/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths: ["src/**", "space/**", "scripts/**", "uv.lock", "pyproject.toml"]
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false  # entered in the Render dashboard, never committed

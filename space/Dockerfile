@@ -1,4 +1,4 @@
-# Hugging Face Space (Docker SDK). The index is built into the image, so the Space starts
+# Demo image for Render (free web service) or a Hugging Face Docker Space. The index is built into the image, so the Space starts
 # serving in seconds instead of downloading and embedding the Act on every restart.
 FROM python:3.12-slim
 
@@ -9,7 +9,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.5 /uv /usr/local/bin/uv
 RUN useradd -m -u 1000 user
 USER user
 ENV HOME=/home/user PATH=/home/user/app/.venv/bin:$PATH \
-    MODEL_CACHE_DIR=/home/user/app/.cache/models UV_LINK_MODE=copy
+    MODEL_CACHE_DIR=/home/user/app/.cache/models UV_LINK_MODE=copy \
+    OMP_NUM_THREADS=1 MALLOC_ARENA_MAX=2
 WORKDIR /home/user/app
 
 COPY --chown=user pyproject.toml uv.lock README.md ./
@@ -24,5 +25,6 @@ RUN python scripts/download_data.py \
  && python -m rag.ingest \
  && python -m rag.index --strategy structure
 
+# Render sets PORT; Hugging Face Spaces expect 7860. One worker keeps memory under 512 MB.
 EXPOSE 7860
-CMD ["uvicorn", "rag.api.app:app", "--host", "0.0.0.0", "--port", "7860"]
+CMD ["sh", "-c", "exec uvicorn rag.api.app:app --host 0.0.0.0 --port ${PORT:-7860} --workers 1"]
