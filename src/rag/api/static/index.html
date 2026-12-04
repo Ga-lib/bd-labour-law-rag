@@ -63,9 +63,9 @@
   <section id="out" class="card hidden" aria-live="polite"></section>
 
   <footer>
-    Retrieval-augmented generation over the Act as amended up to 2018: hybrid BM25 + dense search,
-    reranking, and citations checked in code. Evaluated at 0.96 answer correctness and 1.00 faithfulness
-    on a labelled question set.
+    Retrieval-augmented generation over the Act as amended up to 2018: hybrid BM25 + dense search
+    fused with Reciprocal Rank Fusion, and citations checked in code. This free 512 MB server skips the
+    cross-encoder reranker; the full pipeline and its evaluation results are in the repository.
     <br><a href="https://github.com/Ga-lib/bd-labour-law-rag">Source code and evaluation</a> ·
     built by <a href="https://github.com/Ga-lib">Wakib</a> · information, not legal advice.
   </footer>

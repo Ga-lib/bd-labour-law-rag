@@ -12,5 +12,9 @@ services:
     buildFilter:
       paths: ["src/**", "space/**", "scripts/**", "uv.lock", "pyproject.toml"]
     envVars:
+      # The cross-encoder reranker does not fit in the free plan's 512 MB next to the
+      # embedder; the demo runs hybrid search + RRF without it.
+      - key: USE_RERANKER
+        value: "false"
       - key: GROQ_API_KEY
         sync: false  # entered in the Render dashboard, never committed
