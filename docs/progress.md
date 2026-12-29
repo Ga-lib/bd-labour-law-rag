@@ -14,4 +14,6 @@
 
 - [x] Retrieval rule and tests
 - [x] Compared with the old behaviour on the real Act
-- [ ] Full evaluation rerun
+- [x] Live `/mcp` returns §232 and §274 for questions about who is covered
+- [ ] Full evaluation rerun: first attempt stopped at question 40 on the daily request limit; the §232 question was
+  answered correctly

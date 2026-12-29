@@ -35,7 +35,7 @@ Measured on 50 hand-labelled questions (44 answerable, 6 out of scope). The [ful
 | **Faithfulness** (claims supported by retrieved text) | **0.977** |
 | Context recall / context precision | 0.97 / 0.91 |
 | Answer cites a correct section | 0.977 |
-| Correct section in top-5 retrieved (Hit@5) | 0.977 |
+| Correct section in top-5 retrieved (Hit@5) | 1.000 |
 | Refuses out-of-scope questions | **6 / 6** |
 | Wrongly refuses an answerable question | 0 / 44 |
 | Invented citation markers | 0 |
@@ -123,7 +123,7 @@ flowchart LR
 
 ## Engineering decisions
 
-**Chunk by legal structure, not by character count.** The parser finds 355 sections across 21 chapters and 5 Schedules (the only gap is §253–262, which the Act repealed). A section is one chunk, and a long section is split only at sub-section boundaries `(1)`, `(2)`, so a rule is never cut in half and no overlap is needed. Each chunk is embedded with a header such as `Chapter II: Conditions of Employment and Service | Section 27. Termination of employment by workers`. Retrieval MRR rises from **0.76 to 0.91** compared with 250-word fixed windows, under the same retriever. The Definitions section is chunked one definition per chunk, because each clause defines a different term.
+**Chunk by legal structure, not by character count.** The parser finds 355 sections across 21 chapters and 5 Schedules (the only gap is §253–262, which the Act repealed). A section is one chunk, and a long section is split only at sub-section boundaries `(1)`, `(2)`, so a rule is never cut in half and no overlap is needed. Each chunk is embedded with a header such as `Chapter II: Conditions of Employment and Service | Section 27. Termination of employment by workers`. Retrieval MRR rises from **0.76 to 0.92** compared with 250-word fixed windows, under the same retriever. The Definitions section is chunked one definition per chunk, because each clause defines a different term.
 
 **Hybrid retrieval, fused by rank.** Dense embeddings understand paraphrase (*"can a child work?"* → §34). BM25 catches exact legal terms and numbers (*"section 234"*, *"gratuity"*). Their scores are on unrelated scales, so they are combined with Reciprocal Rank Fusion, `Σ 1/(60 + rank)`, rather than by adding scores. A cross-encoder then rereads the top 20 candidates together with the question.
 
@@ -139,22 +139,25 @@ The [question set](eval/questions.jsonl) has 50 questions: 22 numeric, 16 factua
 
 | Chunking | Retriever | Hit@5 | Recall@5 | MRR | ms/query |
 |---|---|---|---|---|---|
-| structure | dense | 0.977 | 0.977 | 0.883 | 6 |
-| structure | BM25 | 0.886 | 0.886 | 0.751 | 0 |
-| structure | hybrid (RRF) | 0.955 | 0.955 | 0.877 | 7 |
-| **structure** | **hybrid + rerank** | **0.977** | **0.977** | **0.913** | **1,111** |
-| fixed 250w | dense | 0.864 | 0.864 | 0.636 | 6 |
+| structure | dense | 1.000 | 1.000 | 0.887 | 6 |
+| structure | BM25 | 0.909 | 0.909 | 0.755 | 0 |
+| structure | hybrid (RRF) | 0.977 | 0.977 | 0.881 | 7 |
+| **structure** | **hybrid + rerank** | **1.000** | **1.000** | **0.917** | **1,102** |
+| fixed 250w | dense | 0.864 | 0.864 | 0.636 | 7 |
 | fixed 250w | BM25 | 0.886 | 0.886 | 0.693 | 0 |
-| fixed 250w | hybrid (RRF) | 0.864 | 0.864 | 0.699 | 6 |
-| fixed 250w | hybrid + rerank | 0.909 | 0.909 | 0.755 | 794 |
+| fixed 250w | hybrid (RRF) | 0.864 | 0.864 | 0.699 | 7 |
+| fixed 250w | hybrid + rerank | 0.909 | 0.909 | 0.755 | 793 |
 
 Fixed windows are credited for every section they overlap, so the baseline is judged generously. Two findings:
 
 - **Structure-aware chunking beats fixed windows** with every retriever except BM25.
 - **Hybrid without reranking does not beat dense here.** BM25 is the weaker retriever on paraphrased questions, and RRF gives it an equal vote. The reranker is what turns the combined candidate pool into the best result. It costs about 1.1 s per query on a 2-core CI runner, which is the main latency trade-off.
 - **One chunk per definition fixed a retrieval miss.** The first run packed 7–10 definitions of §2 into each chunk, and "Who is an adolescent?" never found §2(8). Splitting §2 per clause raised hybrid + rerank MRR from 0.867 to 0.904 (on the 46 questions of the time), while the fixed-size baseline did not move, which rules out run-to-run noise.
+- **A chapter-scope rule fixed the last miss.** §232 says which companies Chapter XV covers, but the other sections only say "every company to which this Chapter applies", so it was never retrieved. When the best hit's chapter has an "Application of the Chapter" section (§232, §274), that section now takes the last of the five places. Hit@5 rose from 0.977 to 1.000 on the 44 questions. The rule was designed after seeing this miss, so 1.000 is not an estimate for unseen questions.
 
 ### Generation (production config)
+
+These scores were measured before the chapter-scope rule was added.
 
 | Metric | First run (46 q) | After the chunking fix (46 q) | Latest (50 q) |
 |---|---|---|---|
@@ -183,12 +186,12 @@ The four answers that are not fully correct, from the latest run:
 
 | Question | Outcome | Cause |
 |---|---|---|
-| *Which companies must have a participation fund?* | Partial | **Retrieval miss.** §232 is titled "Application of the Chapter" and shares no words with the question. |
+| *Which companies must have a participation fund?* | Partial | **Retrieval miss**, since fixed by the chapter-scope rule. §232 is titled "Application of the Chapter" and shares few words with the question. |
 | *What does the employer pay if a worker dies?* | Partial | Gave the 45-day rate but omitted the 30-day rate. |
 | *What compensation is paid on retrenchment?* | Partial | Gave the payment but left out the notice requirements. |
 | *Casual leave per year and carry-forward?* | Partial | Correct figures, but did not say tea plantation workers are excluded. |
 
-One correct answer (weekly holiday for factory workers) was marked unsupported by the judge, which accounts for the whole faithfulness drop. The §232 miss could be addressed by rewriting queries into the Act's own vocabulary before searching.
+One correct answer (weekly holiday for factory workers) was marked unsupported by the judge, which accounts for the whole faithfulness drop.
 
 ## Quick start
 
@@ -205,7 +208,7 @@ uv run python -m rag.ask "What rate must be paid for overtime work?"
 uv run python -m rag.ask --retrieve-only --mode bm25 "gratuity"    # no API key needed
 uv run uvicorn rag.api.app:app                    # POST /ask {"question": "..."}  ·  docs at /docs
 
-uv run pytest                                     # 60 offline tests, no models or keys needed
+uv run pytest                                     # 63 offline tests, no models or keys needed
 uv run python eval/run_eval.py --retrieval-only   # retrieval benchmark, free
 ```
 
@@ -219,7 +222,7 @@ The demo at [bd-labour-law-rag.onrender.com](https://bd-labour-law-rag.onrender.
 src/rag/
   ingest/    parse.py (PDF -> sections) · chunk.py (structure + fixed baseline) · models.py
   index/     bm25.py (from scratch) · embed.py (fastembed) · store.py (Qdrant)
-  retrieve/  hybrid.py (dense + BM25 + routing -> RRF -> cross-encoder)
+  retrieve/  hybrid.py (dense + BM25 + routing -> RRF -> cross-encoder -> chapter scope)
   generate/  answer.py (prompt, citation validation, Groq client, rate limiter)
   eval/      metrics.py · judge.py (RAGAS-definition metrics)
   api/       app.py (FastAPI) · mcp_http.py (/mcp)

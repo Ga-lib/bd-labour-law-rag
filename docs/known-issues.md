@@ -10,4 +10,6 @@
 - Rate limits are held in memory (reset on restart). The client address comes from
   `X-Forwarded-For`, which a caller can fake; only the daily cap limits such a caller, and using it up
   blocks everyone until it frees.
-- Latest evaluation (50 questions): §232 is not retrieved for "which companies must have a participation fund", and three other answers are only partly complete. Details are in the README error analysis.
+- Three evaluation answers are only partly complete. Details are in the README error analysis.
+- The Groq free plan allows 100 requests a day for the answer model, and a full evaluation needs 50. CI runs and the
+  live demo use the same allowance, so two evaluations in one day can stop part-way and leave the demo unable to answer.
