@@ -10,3 +10,4 @@
 - Rate limits are held in memory (reset on restart). The client address comes from
   `X-Forwarded-For`, which a caller can fake; only the daily cap limits such a caller, and using it up
   blocks everyone until it frees.
+- Latest evaluation (50 questions): §232 is not retrieved for "which companies must have a participation fund", and three other answers are only partly complete. Details are in the README error analysis.
