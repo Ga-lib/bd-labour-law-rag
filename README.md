@@ -27,19 +27,19 @@ A: I could not find this in the Bangladesh Labour Act, 2006 (as amended up to 20
 
 ## Results
 
-Measured on 46 hand-labelled questions (40 answerable, 6 out of scope). The [full method is below](#evaluation).
+Measured on 50 hand-labelled questions (44 answerable, 6 out of scope). The [full method is below](#evaluation).
 
 | | Score |
 |---|---|
-| **Answer correctness** (vs. expert reference) | **0.96** |
-| **Faithfulness** (claims supported by retrieved text) | **1.00** |
-| Context recall / context precision | 0.96 / 0.90 |
-| Answer cites a correct section | 0.975 |
-| Correct section in top-5 retrieved (Hit@5) | 0.975 |
+| **Answer correctness** (vs. expert reference) | **0.955** |
+| **Faithfulness** (claims supported by retrieved text) | **0.977** |
+| Context recall / context precision | 0.97 / 0.91 |
+| Answer cites a correct section | 0.977 |
+| Correct section in top-5 retrieved (Hit@5) | 0.977 |
 | Refuses out-of-scope questions | **6 / 6** |
-| Wrongly refuses an answerable question | 0 / 40 |
+| Wrongly refuses an answerable question | 0 / 44 |
 | Invented citation markers | 0 |
-| Median end-to-end latency | 1.7 s |
+| Median end-to-end latency | 1.5 s |
 
 Everything runs on free tools: open-source models on CPU, embedded Qdrant, and the Groq free tier.
 
@@ -123,7 +123,7 @@ flowchart LR
 
 ## Engineering decisions
 
-**Chunk by legal structure, not by character count.** The parser finds 355 sections across 21 chapters and 5 Schedules (the only gap is §253–262, which the Act repealed). A section is one chunk, and a long section is split only at sub-section boundaries `(1)`, `(2)`, so a rule is never cut in half and no overlap is needed. Each chunk is embedded with a header such as `Chapter II: Conditions of Employment and Service | Section 27. Termination of employment by workers`. Retrieval MRR rises from **0.75 to 0.90** compared with 250-word fixed windows, under the same retriever. The Definitions section is chunked one definition per chunk, because each clause defines a different term.
+**Chunk by legal structure, not by character count.** The parser finds 355 sections across 21 chapters and 5 Schedules (the only gap is §253–262, which the Act repealed). A section is one chunk, and a long section is split only at sub-section boundaries `(1)`, `(2)`, so a rule is never cut in half and no overlap is needed. Each chunk is embedded with a header such as `Chapter II: Conditions of Employment and Service | Section 27. Termination of employment by workers`. Retrieval MRR rises from **0.76 to 0.91** compared with 250-word fixed windows, under the same retriever. The Definitions section is chunked one definition per chunk, because each clause defines a different term.
 
 **Hybrid retrieval, fused by rank.** Dense embeddings understand paraphrase (*"can a child work?"* → §34). BM25 catches exact legal terms and numbers (*"section 234"*, *"gratuity"*). Their scores are on unrelated scales, so they are combined with Reciprocal Rank Fusion, `Σ 1/(60 + rank)`, rather than by adding scores. A cross-encoder then rereads the top 20 candidates together with the question.
 
@@ -133,42 +133,40 @@ flowchart LR
 
 ## Evaluation
 
-The [question set](eval/questions.jsonl) has 46 questions: 19 numeric, 15 factual, 2 definitions, 2 citing a section number, 2 needing more than one section, and 6 out of scope. Each answerable question is labelled with the section(s) that answer it and a reference answer written from the Act's text. Results come from the [evaluation workflow](.github/workflows/eval.yml) and are committed in [`eval/results/`](eval/results/).
+The [question set](eval/questions.jsonl) has 50 questions: 22 numeric, 16 factual, 2 definitions, 2 citing a section number, 2 needing more than one section, and 6 out of scope. Each answerable question is labelled with the section(s) that answer it and a reference answer written from the Act's text. Results come from the [evaluation workflow](.github/workflows/eval.yml) and are committed in [`eval/results/`](eval/results/).
 
 ### Retrieval: chunking × retriever (top-5)
 
 | Chunking | Retriever | Hit@5 | Recall@5 | MRR | ms/query |
 |---|---|---|---|---|---|
-| structure | dense | 0.975 | 0.975 | 0.871 | 8 |
-| structure | BM25 | 0.875 | 0.875 | 0.726 | 1 |
-| structure | hybrid (RRF) | 0.950 | 0.950 | 0.865 | 9 |
-| **structure** | **hybrid + rerank** | **0.975** | **0.975** | **0.904** | 1,502 |
-| fixed 250w | dense | 0.850 | 0.850 | 0.629 | 8 |
-| fixed 250w | BM25 | 0.875 | 0.875 | 0.675 | 1 |
-| fixed 250w | hybrid (RRF) | 0.850 | 0.850 | 0.669 | 9 |
-| fixed 250w | hybrid + rerank | 0.900 | 0.900 | 0.747 | 1,093 |
+| structure | dense | 0.977 | 0.977 | 0.883 | 6 |
+| structure | BM25 | 0.886 | 0.886 | 0.751 | 0 |
+| structure | hybrid (RRF) | 0.955 | 0.955 | 0.877 | 7 |
+| **structure** | **hybrid + rerank** | **0.977** | **0.977** | **0.913** | **1,111** |
+| fixed 250w | dense | 0.864 | 0.864 | 0.636 | 6 |
+| fixed 250w | BM25 | 0.886 | 0.886 | 0.693 | 0 |
+| fixed 250w | hybrid (RRF) | 0.864 | 0.864 | 0.699 | 6 |
+| fixed 250w | hybrid + rerank | 0.909 | 0.909 | 0.755 | 794 |
 
 Fixed windows are credited for every section they overlap, so the baseline is judged generously. Two findings:
 
 - **Structure-aware chunking beats fixed windows** with every retriever except BM25.
-- **Hybrid without reranking does not beat dense here.** BM25 is the weaker retriever on paraphrased questions, and RRF gives it an equal vote. The reranker is what turns the combined candidate pool into the best result. It costs about 1.5 s per query on a 2-core CI runner, which is the main latency trade-off.
-- **One chunk per definition fixed a retrieval miss.** The first run packed 7–10 definitions of §2 into each chunk, and "Who is an adolescent?" never found §2(8). Splitting §2 per clause raised hybrid + rerank MRR from 0.867 to 0.904, while the fixed-size baseline did not move, which rules out run-to-run noise.
+- **Hybrid without reranking does not beat dense here.** BM25 is the weaker retriever on paraphrased questions, and RRF gives it an equal vote. The reranker is what turns the combined candidate pool into the best result. It costs about 1.1 s per query on a 2-core CI runner, which is the main latency trade-off.
+- **One chunk per definition fixed a retrieval miss.** The first run packed 7–10 definitions of §2 into each chunk, and "Who is an adolescent?" never found §2(8). Splitting §2 per clause raised hybrid + rerank MRR from 0.867 to 0.904 (on the 46 questions of the time), while the fixed-size baseline did not move, which rules out run-to-run noise.
 
 ### Generation (production config)
 
-Results after the definitions-chunking fix, compared with the first run:
+| Metric | First run (46 q) | After the chunking fix (46 q) | Latest (50 q) |
+|---|---|---|---|
+| Answer correctness | 0.912 | 0.963 | **0.955** |
+| Faithfulness | 0.950 | 1.000 | **0.977** |
+| Context precision | 0.863 | 0.897 | 0.913 |
+| Context recall | 0.950 | 0.958 | 0.966 |
+| Answer cites an expected section | 0.950 | 0.975 | 0.977 |
+| False refusals (in-scope) | 1 / 40 | 0 / 40 | 0 / 44 |
+| Answers with invented citation markers | 1 | 0 | 0 |
 
-| Metric | First run | After the fix |
-|---|---|---|
-| Answer correctness | 0.912 | **0.963** |
-| Faithfulness | 0.950 | **1.000** |
-| Context precision | 0.863 | 0.897 |
-| Context recall | 0.950 | 0.958 |
-| Answer cites an expected section | 0.950 | 0.975 |
-| False refusals (in-scope) | 1 / 40 | 0 / 40 |
-| Answers with invented citation markers | 1 | 0 |
-
-The false refusal and its correctness gain come directly from the fix (the definitions question). Each run is a single pass at temperature 0, so smaller differences may partly be run-to-run variation.
+The four questions added for the latest run (§92, §99, §101, §109) were all answered correctly. On the earlier 46 questions alone, the latest run scores 0.950 correctness and 0.975 faithfulness, with no change to retrieval or generation code. Each run is a single pass, so differences this small may be run-to-run variation.
 
 The generator is `openai/gpt-oss-120b` (low reasoning effort). The judge is `openai/gpt-oss-20b`, a different model, so the system is not grading itself. The metrics follow the RAGAS definitions:
 
@@ -177,19 +175,20 @@ The generator is `openai/gpt-oss-120b` (low reasoning effort). The judge is `ope
 - **Context recall:** the share of reference statements found in the contexts.
 - **Answer correctness:** 1 / 0.5 / 0 against the reference.
 
-To fit the free tier's 8K tokens per minute, the judge returns every verdict in one JSON call per question, and the scores are computed in [tested code](src/rag/eval/metrics.py). A full run uses about 160K tokens and takes 20–40 minutes, depending on rate limits.
+To fit the free tier's 8K tokens per minute, the judge returns every verdict in one JSON call per question, and the scores are computed in [tested code](src/rag/eval/metrics.py). A full run uses about 170K tokens and takes about 20 minutes, depending on rate limits.
 
 ### Error analysis
 
-The three answers that are not fully correct, from the latest run:
+The four answers that are not fully correct, from the latest run:
 
 | Question | Outcome | Cause |
 |---|---|---|
-| *Which companies must have a participation fund?* | Partial | **Retrieval miss.** §232 is titled "Application of the Chapter" and shares no words with the question, so the answer describes the fund but not which companies qualify. |
-| *What does the employer pay if a worker dies?* | Partial | Gave the 45-day rate for deaths at work but omitted the 30-day rate for other deaths. |
-| *Compare sick leave and casual leave* | Partial | Correct figures, but the medical-certificate condition was left out. |
+| *Which companies must have a participation fund?* | Partial | **Retrieval miss.** §232 is titled "Application of the Chapter" and shares no words with the question. |
+| *What does the employer pay if a worker dies?* | Partial | Gave the 45-day rate but omitted the 30-day rate. |
+| *What compensation is paid on retrenchment?* | Partial | Gave the payment but left out the notice requirements. |
+| *Casual leave per year and carry-forward?* | Partial | Correct figures, but did not say tea plantation workers are excluded. |
 
-Fixed since the first run: *"Who is an adolescent under the Act?"* was refused because §2(8) sat in a chunk with other definitions. One chunk per definition now retrieves it, and the answer is judged correct. The remaining retrieval miss (§232) could be addressed by rewriting queries into the Act's own vocabulary before searching.
+One correct answer (weekly holiday for factory workers) was marked unsupported by the judge, which accounts for the whole faithfulness drop. The §232 miss could be addressed by rewriting queries into the Act's own vocabulary before searching.
 
 ## Quick start
 
@@ -206,7 +205,7 @@ uv run python -m rag.ask "What rate must be paid for overtime work?"
 uv run python -m rag.ask --retrieve-only --mode bm25 "gratuity"    # no API key needed
 uv run uvicorn rag.api.app:app                    # POST /ask {"question": "..."}  ·  docs at /docs
 
-uv run pytest                                     # 61 offline tests, no models or keys needed
+uv run pytest                                     # 60 offline tests, no models or keys needed
 uv run python eval/run_eval.py --retrieval-only   # retrieval benchmark, free
 ```
 
@@ -235,7 +234,7 @@ docs/        plan.md · progress.md · decisions.md · known-issues.md
 ## Limitations
 
 - **Corpus currency.** The text is the Act *as amended up to 2018*. Later amendments, including the 2025 ordinance and Act No. 43 of 2026, are not included, and the system says so in every refusal.
-- **One judge, 46 questions.** The scores are indicative, not a benchmark. The judge is an LLM and can be lenient on implied claims.
+- **One judge, 50 questions.** The scores are indicative, not a benchmark. The judge is an LLM and can be lenient on implied claims.
 - **English only.** The authoritative text is Bangla, and Bangla questions would need a multilingual embedding model.
 - **Not legal advice.** This is a portfolio project for information only.
 

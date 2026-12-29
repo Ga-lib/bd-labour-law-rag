@@ -7,5 +7,5 @@
 - [x] Streamable HTTP at `/mcp`, memory measured under 512 MB
 - [x] 4 new evaluation questions (q47-q50), references written from the section text
 - [x] README
-- [ ] Full evaluation rerun on 50 questions
-- [ ] Check the live `/mcp` endpoint
+- [x] Full evaluation rerun on 50 questions: correctness 0.955, faithfulness 0.977, cites expected section 0.977, out-of-scope refusals 6/6
+- [x] Live `/mcp` endpoint checked with the SDK client after the Render redeploy
