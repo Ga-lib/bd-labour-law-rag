@@ -1,0 +1,61 @@
+name: MCP server test
+
+# Real MCP client against the real Act over stdio, then over HTTP against the deployed
+# Docker image with the free plan's 512 MB memory limit.
+on:
+  push:
+    branches: [main, mcp-server]
+    paths: ["src/**", "scripts/**", "space/**", "uv.lock", ".github/workflows/mcp.yml"]
+  workflow_dispatch:
+
+jobs:
+  stdio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      - uses: actions/cache@v4
+        with:
+          path: .cache/models
+          key: models-bge-small-en-v1.5-ms-marco-MiniLM-L-6-v2
+      - run: uv run python scripts/download_data.py
+      - run: uv run python -m rag.ingest
+      - run: uv run python -m rag.index --strategy structure
+      - name: Both tools over stdio
+        run: uv run python scripts/mcp_smoke.py
+
+  http-512mb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      - name: Build the deployed image
+        run: docker build -f space/Dockerfile -t demo .
+      - name: Start it with 512 MB and no swap
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          docker run -d --name demo --memory=512m --memory-swap=512m -p 7860:7860 \
+            -e USE_RERANKER=false -e GROQ_API_KEY demo
+          for i in $(seq 1 60); do curl -sf localhost:7860/health && break; sleep 2; done
+      - name: Both tools over HTTP, then /ask on the same process
+        run: |
+          uv run python scripts/mcp_smoke.py --url http://localhost:7860/mcp --repeat 10
+          curl -sf -X POST localhost:7860/ask -H 'content-type: application/json' \
+            -d '{"question":"What rate must be paid for overtime work?"}' | head -c 300; echo
+          uv run python scripts/mcp_smoke.py --url http://localhost:7860/mcp
+      - name: Memory
+        if: always()
+        run: |
+          echo "peak_bytes=$(docker exec demo cat /sys/fs/cgroup/memory.peak)"
+          docker stats --no-stream --format 'now={{.MemUsage}}' demo
+          docker inspect demo --format 'oom_killed={{.State.OOMKilled}} running={{.State.Running}}'
+          docker logs demo 2>&1 | tail -20

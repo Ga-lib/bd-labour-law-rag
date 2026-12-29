@@ -10,6 +10,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
@@ -18,17 +19,16 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from rag.api.mcp_http import mcp_route
+from rag.config import get_settings
 from rag.generate.answer import Answer
+from rag.mcp_server import build_server
 from rag.pipeline import RAGPipeline
-
-app = FastAPI(
-    title="bd-labour-law-rag",
-    description="Cited answers from the Bangladesh Labour Act, 2006 (as amended up to 2018).",
-    version="0.1.0",
-)
+from rag.tools import LawTools
 
 STATIC = Path(__file__).parent / "static"
 _LOCK = threading.Lock()
+_BUILD_LOCK = threading.Lock()
 
 
 class AskRequest(BaseModel):
@@ -66,14 +66,47 @@ limiter = RateLimiter()
 
 
 @lru_cache
+def _build_pipeline() -> RAGPipeline:
+    # Without a key there is no /ask, but the MCP lookups still work.
+    return RAGPipeline.from_settings(with_llm=get_settings().groq_api_key is not None)
+
+
 def get_pipeline() -> RAGPipeline:  # loaded once, on first request
-    return RAGPipeline.from_settings()
+    with _BUILD_LOCK:  # the embedded index can only be opened once
+        return _build_pipeline()
+
+
+@lru_cache
+def _law_tools() -> LawTools:
+    return LawTools.from_pipeline(get_pipeline())
 
 
 def _client_id(request: Request) -> str:
     # Behind the Hugging Face proxy the client address arrives in X-Forwarded-For.
     fwd = request.headers.get("x-forwarded-for", "")
     return fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+
+
+# MCP lookups cost CPU but no LLM quota, so they have their own, looser limits.
+mcp_limiter = RateLimiter(per_minute=30, per_day=2000)
+mcp_server = build_server(_law_tools, _LOCK)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    async with mcp_server.session_manager.run():
+        yield
+
+
+app = FastAPI(
+    title="bd-labour-law-rag",
+    description="Cited answers from the Bangladesh Labour Act, 2006 (as amended up to 2018).",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+app.router.routes.append(
+    mcp_route(mcp_server, get_settings().render_external_hostname, mcp_limiter.check, _client_id)
+)
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)

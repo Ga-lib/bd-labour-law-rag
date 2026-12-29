@@ -9,6 +9,7 @@ dependencies = [
     "fastapi>=0.165.0",
     "fastembed>=0.9.1",
     "groq>=1.7.0",
+    "mcp>=2.4,<3",
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
     "pymupdf>=2.2",

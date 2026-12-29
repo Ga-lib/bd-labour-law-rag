@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     candidate_k: int = Field(default=20, ge=1, le=200)  # per retriever, before fusion/rerank
     rrf_k: int = Field(default=60, ge=1)
 
+    # Set by Render; the public host name the /mcp endpoint accepts.
+    render_external_hostname: str | None = None
+
     # Data
     raw_data_dir: Path = Path("data/raw")
     processed_data_dir: Path = Path("data/processed")
