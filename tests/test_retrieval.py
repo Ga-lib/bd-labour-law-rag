@@ -106,6 +106,53 @@ def test_reranker_reorders_but_keeps_named_section(retriever):
     assert reranked_ids != [h.chunk.chunk_id for h in plain]  # per-query switch works
 
 
+def _scoped_retriever():
+    """Chapter XV states who it covers in one section; chapter IX has no such section."""
+    fund = {
+        "chapter": "XV",
+        "chapter_title": "Participation of Workers in the Profit of the Companies",
+    }
+    chapter_xv = [
+        _chunk("c234", "234", "Establishment of Participation Fund",
+               "Every company to which this Chapter applies shall establish a profit fund."),
+        _chunk("c240", "240", "Investment of Participation Fund",
+               "The profit fund may be invested by the company."),
+        _chunk("c241", "241", "Eligibility to benefits",
+               "Workers of the company are eligible for the profit fund."),
+        _chunk("c232", "232", "Application of the Chapter",
+               "Paid up capital not less than taka 1 crore."),
+    ]  # fmt: skip
+    chunks = [*CHUNKS[:3], *(c.model_copy(update=fund) for c in chapter_xv)]
+    emb = HashingEmbedder()
+    store = VectorStore.open(None, "scoped")
+    store.build(chunks, emb)
+    bm25 = BM25Index.from_texts([c.chunk_id for c in chunks], [c.text for c in chunks])
+    return HybridRetriever(chunks, emb, store, bm25, candidate_k=7)
+
+
+def test_chapter_scope_section_takes_the_last_place():
+    r = _scoped_retriever()
+    hits = r.retrieve("which company must have a profit fund", k=3, mode="bm25")
+    assert hits[0].chunk.chapter == "XV" and len(hits) == 3
+    assert hits[-1].chunk.section_id == "232" and "chapter_scope" in hits[-1].ranks
+
+
+def test_chapter_scope_is_not_added_twice_or_for_other_chapters():
+    r = _scoped_retriever()
+    ids = [h.chunk.section_id for h in r.retrieve("paid up capital crore", k=3)]
+    assert ids[0] == "232" and ids.count("232") == 1
+    other = r.retrieve("how many days notice to resign", k=3, mode="bm25")
+    assert other[0].chunk.section_id == "27"
+    assert all("chapter_scope" not in h.ranks for h in other)
+
+
+def test_chapter_scope_never_replaces_the_best_hit_or_a_named_section():
+    r = _scoped_retriever()
+    assert r.retrieve("company profit fund", k=1)[0].chunk.section_id != "232"
+    named = r.retrieve("compare section 234 and section 240", k=2)
+    assert {h.chunk.section_id for h in named} == {"234", "240"}
+
+
 def test_answer_maps_citations_and_strips_invented_ones(retriever):
     hits = retriever.retrieve("resign notice", k=2)
     llm = FakeLLM("A permanent worker must give 60 days written notice [1]. See also [7].")

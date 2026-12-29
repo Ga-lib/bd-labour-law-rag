@@ -25,6 +25,9 @@ Mode = Literal["hybrid", "dense", "bm25"]
 # "section 27", "sec. 2A", "s. 100", "§234"
 SECTION_REF = re.compile(r"(?:\bsection|\bsec\.?|\bs\.|§)\s*(\d{1,3}[A-Z]?)\b", re.IGNORECASE)
 
+# Title of the section that says which employers a whole chapter covers (§232, §274).
+CHAPTER_SCOPE_TITLE = "application of the chapter"
+
 
 class Reranker(Protocol):
     def score(self, query: str, texts: list[str]) -> list[float]: ...
@@ -63,6 +66,11 @@ class HybridRetriever:
         self.by_section: dict[str, list[str]] = {}
         for c in chunks:
             self.by_section.setdefault(c.section_id.upper(), []).append(c.chunk_id)
+        self.scope_of: dict[str, Chunk] = {}  # chapter -> its "Application of the Chapter"
+        for c in chunks:
+            is_scope = c.section_title.lower() == CHAPTER_SCOPE_TITLE
+            if c.strategy == "structure" and c.chapter and is_scope:
+                self.scope_of.setdefault(c.chapter, c)
         self.embedder, self.store, self.bm25 = embedder, store, bm25
         self.reranker = reranker
         self.candidate_k, self.rrf_k = candidate_k, rrf_k
@@ -98,7 +106,22 @@ class HybridRetriever:
                     if "section_ref" in r.ranks:
                         r.score += 1e6
             results.sort(key=lambda r: r.score, reverse=True)
-        return results[:k]
+        return self._with_chapter_scope(results[:k], k)
+
+    def _with_chapter_scope(self, hits: list[Retrieved], k: int) -> list[Retrieved]:
+        """Give the last place to the section saying who the best hit's chapter covers.
+
+        Other sections only say "every company to which this Chapter applies", so the
+        condition lives in a section that shares few words with the question.
+        """
+        scope = self.scope_of.get(hits[0].chunk.chapter or "") if hits else None
+        if scope is None or k < 2 or any(h.chunk.section_id == scope.section_id for h in hits):
+            return hits
+        if len(hits) == k:
+            if "section_ref" in hits[-1].ranks:  # never drop a section the user named
+                return hits
+            hits = hits[:-1]
+        return [*hits, Retrieved(scope, hits[-1].score, {"chapter_scope": 1})]
 
 
 class CrossEncoderReranker:

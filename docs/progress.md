@@ -9,3 +9,9 @@
 - [x] README
 - [x] Full evaluation rerun on 50 questions: correctness 0.955, faithfulness 0.977, cites expected section 0.977, out-of-scope refusals 6/6
 - [x] Live `/mcp` endpoint checked with the SDK client after the Render redeploy
+
+## Chapter scope rule
+
+- [x] Retrieval rule and tests
+- [x] Compared with the old behaviour on the real Act
+- [ ] Full evaluation rerun
