@@ -43,6 +43,55 @@ Measured on 46 hand-labelled questions (40 answerable, 6 out of scope). The [ful
 
 Everything runs on free tools: open-source models on CPU, embedded Qdrant, and the Groq free tier.
 
+## MCP server
+
+Any [Model Context Protocol](https://modelcontextprotocol.io) client can use the Act directly, with two read-only tools. Neither calls an LLM, so no API key is needed.
+
+| Tool | Input | Returns |
+|---|---|---|
+| `search_labour_law(query)` | a question or keywords, 3-500 characters | the top 5 passages: section number, title, pages, source text |
+| `get_section(number)` | `"108"`, `"3A"` or `"Schedule 1"` | the full text of that section |
+
+### Connect to the hosted server
+
+Point a client that supports Streamable HTTP at:
+
+```text
+https://bd-labour-law-rag.onrender.com/mcp
+```
+
+No sign-up. Limits: 30 requests a minute, 2,000 a day for everyone together, 16 KB per request. The free server takes about a minute to wake up.
+
+### Run it locally (stdio)
+
+Build the index first (the first three `uv run` lines of [Quick start](#quick-start)), then add this to your client's MCP configuration:
+
+```json
+{
+  "mcpServers": {
+    "bd-labour-law": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/bd-labour-law-rag", "python", "-m", "rag.mcp_server"]
+    }
+  }
+}
+```
+
+### Example
+
+A real call from the [MCP test workflow](.github/workflows/mcp.yml), which runs both tools with the SDK's client on the real Act:
+
+```text
+get_section("101")  ->  §101 Interval for rest or meal (p. 46)
+
+In an establishment no worker shall be liable to-
+(a) work for more than 6 (six) hours in a day, unless he is given an interval
+    of 1 (one) hour for rest or meal during that day;
+(b) work for more than 5 (five) hours in a day, unless he is given an
+    interval of half an hour for the said purpose during that day; or
+...
+```
+
 ## Architecture
 
 ```mermaid
@@ -157,7 +206,7 @@ uv run python -m rag.ask "What rate must be paid for overtime work?"
 uv run python -m rag.ask --retrieve-only --mode bm25 "gratuity"    # no API key needed
 uv run uvicorn rag.api.app:app                    # POST /ask {"question": "..."}  ·  docs at /docs
 
-uv run pytest                                     # 41 offline tests, no models or keys needed
+uv run pytest                                     # 61 offline tests, no models or keys needed
 uv run python eval/run_eval.py --retrieval-only   # retrieval benchmark, free
 ```
 
@@ -174,11 +223,13 @@ src/rag/
   retrieve/  hybrid.py (dense + BM25 + routing -> RRF -> cross-encoder)
   generate/  answer.py (prompt, citation validation, Groq client, rate limiter)
   eval/      metrics.py · judge.py (RAGAS-definition metrics)
-  api/       app.py (FastAPI)
+  api/       app.py (FastAPI) · mcp_http.py (/mcp)
+  tools.py · mcp_server.py (MCP)
   pipeline.py · config.py · ask.py
 eval/        questions.jsonl · run_eval.py · results/
-scripts/     download_data.py · smoke.py
-tests/       test_ingest.py · test_retrieval.py · test_eval.py
+scripts/     download_data.py · smoke.py · mcp_smoke.py
+tests/       test_ingest.py · test_retrieval.py · test_eval.py · test_mcp.py
+docs/        plan.md · progress.md · decisions.md · known-issues.md
 ```
 
 ## Limitations

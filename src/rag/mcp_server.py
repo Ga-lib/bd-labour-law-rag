@@ -71,7 +71,11 @@ def _local_tools() -> LawTools:
 
 
 def main() -> None:
-    build_server(_local_tools).run("stdio")
+    try:
+        build_server(_local_tools).run("stdio")
+    finally:
+        if _local_tools.cache_info().currsize:  # close the index before Python shuts down
+            _local_tools().retriever.store.client.close()
 
 
 if __name__ == "__main__":
