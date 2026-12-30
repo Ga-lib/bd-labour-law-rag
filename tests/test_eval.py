@@ -1,4 +1,6 @@
+import importlib.util
 import json
+from pathlib import Path
 
 import pytest
 
@@ -81,3 +83,30 @@ def test_rate_limiter_waits_for_window():
     lim.record(300)
     lim.wait(500)  # would be 1400: must wait until the first event leaves the window
     assert slept and now[0] >= 60
+
+
+def _load_run_eval():
+    path = Path(__file__).parents[1] / "eval" / "run_eval.py"
+    spec = importlib.util.spec_from_file_location("run_eval", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_stopped_evaluation_resumes_without_repeating_questions(tmp_path):
+    run_eval = _load_run_eval()
+    questions = [{"id": f"q{i}"} for i in range(3)]
+    partial, asked = tmp_path / "partial.jsonl", []
+
+    def evaluate(q, stop_at=None):
+        if q["id"] == stop_at:
+            raise RuntimeError("daily limit")
+        asked.append(q["id"])
+        return {**q, "refused": False}, {"generator": {"calls": 1}}
+
+    with pytest.raises(RuntimeError):
+        run_eval.run_resumable(questions, lambda q: evaluate(q, "q2"), partial)
+    records, usage = run_eval.run_resumable(questions, evaluate, partial)
+    assert asked == ["q0", "q1", "q2"]  # nothing asked twice
+    assert [r["id"] for r in records] == ["q0", "q1", "q2"]
+    assert usage == {"generator": {"calls": 3}}  # totals cover both runs

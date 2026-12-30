@@ -20,6 +20,8 @@ import json
 import time
 from pathlib import Path
 
+from groq import RateLimitError
+
 from rag.config import get_settings
 from rag.eval.judge import JUDGE_SYSTEM, build_judge_prompt, parse_verdict
 from rag.eval.metrics import mean_or_none, retrieval_scores
@@ -28,6 +30,7 @@ from rag.pipeline import RAGPipeline
 
 ROOT = Path(__file__).parent
 RESULTS = ROOT / "results"
+PARTIAL = ROOT / ".partial.jsonl"  # finished answers of a run stopped by the daily limit
 CONFIGS = {  # name -> (mode, rerank)
     "dense": ("dense", False),
     "bm25": ("bm25", False),
@@ -68,6 +71,36 @@ def part_a(questions: list[dict], k: int) -> dict:
     return {"k": k, "n_questions": len(in_scope), "results": table}
 
 
+def run_resumable(questions: list[dict], evaluate, partial: Path) -> tuple[list[dict], dict]:
+    """Evaluate each question once, saving as we go; answers already in `partial` are reused.
+
+    `evaluate(question)` returns (record, usage). The free plan's daily request limit can stop
+    a run half-way, and starting again from zero would spend the next day's limit too.
+    """
+    done: dict[str, dict] = {}
+    if partial.exists():
+        done = {r["record"]["id"]: r for r in map(json.loads, partial.open(encoding="utf-8"))}
+    usage: dict[str, dict[str, int]] = {}
+    records = []
+    for i, q in enumerate(questions, 1):
+        row = done.get(q["id"])
+        reused = row is not None
+        if row is None:
+            record, used = evaluate(q)
+            row = {"record": record, "usage": used}
+            with partial.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        rec = row["record"]
+        records.append(rec)
+        for model, counts in row["usage"].items():
+            total = usage.setdefault(model, dict.fromkeys(counts, 0))
+            for k, n in counts.items():
+                total[k] += n
+        print(f"[{i}/{len(questions)}] {q['id']} refused={rec['refused']} "
+              f"scores={rec.get('scores')}{' (saved)' if reused else ''}", flush=True)  # fmt: skip
+    return records, usage
+
+
 def part_b(questions: list[dict], s) -> tuple[list[dict], dict]:
     key = s.require_groq_key()
     pipe = RAGPipeline.from_settings(s, with_llm=False)  # production config
@@ -75,8 +108,9 @@ def part_b(questions: list[dict], s) -> tuple[list[dict], dict]:
                   tpm=s.groq_tpm_limit)  # fmt: skip
     judge = GroqLLM(key, s.judge_model, reasoning_effort=s.judge_reasoning_effort,
                     json_mode=True, tpm=s.groq_tpm_limit)  # fmt: skip
-    records = []
-    for i, q in enumerate(questions, 1):
+
+    def evaluate(q: dict) -> tuple[dict, dict]:
+        before = {"generator": dict(gen.usage), "judge": dict(judge.usage)}
         t = time.perf_counter()
         hits = pipe.retriever.retrieve(q["question"], s.top_k, pipe.mode)
         a = generate_answer(q["question"], hits, gen)
@@ -99,12 +133,14 @@ def part_b(questions: list[dict], s) -> tuple[list[dict], dict]:
                 v = parse_verdict(raw)
                 rec["scores"] = v.scores(len(a.contexts))
                 rec["judge"] = v.model_dump()
+            except RateLimitError:  # not a bad reply: stop here and resume later
+                raise
             except Exception as e:  # one bad judge reply must not sink the run
                 rec["scores"], rec["judge_error"] = None, repr(e)[:300]
-        records.append(rec)
-        print(f"[{i}/{len(questions)}] {q['id']} refused={a.refused} "
-              f"scores={rec.get('scores')}", flush=True)  # fmt: skip
-    return records, {"generator": gen.usage, "judge": judge.usage}
+        after = {"generator": gen.usage, "judge": judge.usage}
+        return rec, {m: {k: n - before[m][k] for k, n in after[m].items()} for m in after}
+
+    return run_resumable(questions, evaluate, PARTIAL)
 
 
 def summarize_b(records: list[dict]) -> dict:
@@ -174,12 +210,16 @@ def main() -> None:
     (RESULTS / "retrieval.json").write_text(json.dumps(a, indent=2))
     b = None
     if not args.retrieval_only:
-        records, usage = part_b(questions, s)
+        try:
+            records, usage = part_b(questions, s)
+        except RateLimitError as e:
+            raise SystemExit(f"Stopped by the Groq rate limit; run again to resume. {e}") from e
         with (RESULTS / "generation.jsonl").open("w", encoding="utf-8") as f:
             for r in records:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
         b = {"summary": summarize_b(records), "usage": usage}
         (RESULTS / "summary.json").write_text(json.dumps(b, indent=2))
+        PARTIAL.write_text("")  # complete: the next run starts fresh
     md = to_markdown(a, b, s)
     (RESULTS / "summary.md").write_text(md)
     print(md)

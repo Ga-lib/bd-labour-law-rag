@@ -25,3 +25,10 @@
 - **Checked** on the real Act: every in-scope question kept its expected section, with and without the reranker.
   On 11 extra questions about these chapters, Hit@5 went from 0.909 to 1.000 (0.727 to 0.909 without the reranker).
 - **Cost:** questions about these two chapters lose their fifth passage. The fixed-window baseline is unchanged.
+
+## Resumable evaluation (December 2026)
+
+- **Each answer is saved as it is scored** to `eval/.partial.jsonl` and kept in the Actions cache, so a run stopped by
+  the daily limit continues instead of starting over.
+- **Saved answers are reused only for identical code and questions** (the cache key hashes both), and a finished run
+  clears them, so results never mix versions.

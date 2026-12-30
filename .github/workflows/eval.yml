@@ -35,10 +35,21 @@ jobs:
       - run: uv run python scripts/download_data.py
       - run: uv run python -m rag.ingest
       - run: uv run python -m rag.index
+      # Answers saved by a run that hit the daily limit; reused only for identical code.
+      - uses: actions/cache/restore@v4
+        with:
+          path: eval/.partial.jsonl
+          key: eval-${{ hashFiles('src/**/*.py', 'eval/run_eval.py', 'eval/questions.jsonl', 'uv.lock') }}-${{ github.run_id }}
+          restore-keys: eval-${{ hashFiles('src/**/*.py', 'eval/run_eval.py', 'eval/questions.jsonl', 'uv.lock') }}-
       - name: Evaluate
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: uv run python eval/run_eval.py ${{ inputs.retrieval_only && '--retrieval-only' || '' }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: eval/.partial.jsonl
+          key: eval-${{ hashFiles('src/**/*.py', 'eval/run_eval.py', 'eval/questions.jsonl', 'uv.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Publish summary
         if: always()
         run: |
