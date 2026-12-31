@@ -19,9 +19,9 @@ class Settings(BaseSettings):
     # LLM (Groq free tier). SecretStr hides the key in logs and reprs.
     groq_api_key: SecretStr | None = None
     groq_model: str = "openai/gpt-oss-120b"
-    # gpt-oss models reason before answering; "low" is enough for grounded QA over
-    # a few short sources and keeps free-tier token usage down.
-    groq_reasoning_effort: Literal["low", "medium", "high"] = "low"
+    # gpt-oss models reason before answering. "low" mixed up situations that have different
+    # amounts in one long sentence of the Act (such as §19), so answers use "medium".
+    groq_reasoning_effort: Literal["low", "medium", "high"] = "medium"
     # Evaluation judge: a different model from the generator (no self-grading), with its
     # own free-tier quota. Medium effort: claim-by-claim checking benefits from reasoning.
     judge_model: str = "openai/gpt-oss-20b"

@@ -157,6 +157,8 @@ Fixed windows are credited for every section they overlap, so the baseline is ju
 
 ### Generation (production config)
 
+These scores were measured before the answer rules were changed to separate situations and name exclusions (see [decisions](docs/decisions.md)).
+
 | Metric | First run (46 q) | After the chunking fix (46 q) | 4 questions added (50 q) | Latest, with chapter scope (50 q) |
 |---|---|---|---|---|
 | Answer correctness | 0.912 | 0.963 | 0.955 | **0.920** |
@@ -169,7 +171,7 @@ Fixed windows are credited for every section they overlap, so the baseline is ju
 
 The chapter-scope rule fixed its target: the participation fund question went from partial to correct. Overall correctness and faithfulness are lower in the latest run. The rule changed the retrieved passages for only two of the 44 answerable questions, and both were answered correctly, so the drop comes from other questions whose passages did not change. Answers and verdicts vary between runs: the question on a worker's death has been scored correct, partial and incorrect in different runs. Each column is a single pass, so read the first two rows as accurate to a few hundredths at best.
 
-The generator is `openai/gpt-oss-120b` (low reasoning effort). The judge is `openai/gpt-oss-20b`, a different model, so the system is not grading itself. The metrics follow the RAGAS definitions:
+The generator is `openai/gpt-oss-120b` (low reasoning effort in these runs, medium now). The judge is `openai/gpt-oss-20b`, a different model, so the system is not grading itself. The metrics follow the RAGAS definitions:
 
 - **Faithfulness:** the share of answer claims supported by the retrieved contexts.
 - **Context precision:** average precision of the relevant contexts in the ranking.
@@ -208,7 +210,7 @@ uv run python -m rag.ask "What rate must be paid for overtime work?"
 uv run python -m rag.ask --retrieve-only --mode bm25 "gratuity"    # no API key needed
 uv run uvicorn rag.api.app:app                    # POST /ask {"question": "..."}  ·  docs at /docs
 
-uv run pytest                                     # 64 offline tests, no models or keys needed
+uv run pytest                                     # 66 offline tests, no models or keys needed
 uv run python eval/run_eval.py --retrieval-only   # retrieval benchmark, free
 ```
 

@@ -10,8 +10,6 @@
 - Rate limits are held in memory (reset on restart). The client address comes from
   `X-Forwarded-For`, which a caller can fake; only the daily cap limits such a caller, and using it up
   blocks everyone until it frees.
-- **Wrong answer on death in service:** the model applies the 45-day rate of §19 to every death instead of only deaths at
-  work or after a work accident (30 days otherwise). The right section is retrieved.
 - Five other evaluation answers are only partly complete. Details are in the README error analysis.
 - Scores move by a few hundredths between runs of the same code, because answers and verdicts vary.
 - The Groq free plan allows 100 requests a day for the answer model, and a full evaluation needs 50. Every project on

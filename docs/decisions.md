@@ -32,3 +32,17 @@
   the daily limit continues instead of starting over.
 - **Saved answers are reused only for identical code and questions** (the cache key hashes both), and a finished run
   clears them, so results never mix versions.
+
+## Answers that separate situations (December 2026)
+
+- **Problem:** §19 sets 30 days' wages for a death in service and 45 days for a death at work, in one long sentence.
+  The model gave the 45-day rate for every death. It also skipped exclusions, such as tea plantation workers in §115.
+- **Change:** the prompt asks for one sentence per situation and for exclusions and minimum service, with a short check
+  placed after the question. The same rules placed only before the question were often ignored.
+- **Reasoning effort is now medium.** The first test with one sentence per situation used it and separated the cases in
+  three of three replies. It uses more completion tokens and answers take longer.
+- **Checked** on the real Act: the §19 question was right in four of four replies with the final prompt. Questions outside
+  the evaluation set (overtime, retrenchment, annual leave, death at work) were also tried while writing the rules. The
+  shared-wording rule quotes phrases found in §19 and other compensation sections, so §19 is not an unseen test.
+- **Reference corrected:** the maternity question (q14) left out §46(2), which excludes a woman with two or more surviving
+  children. The system's answer had it right.

@@ -4,7 +4,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from rag.api import app as api_module
-from rag.generate.answer import REFUSAL, build_user_prompt, generate_answer
+from rag.generate.answer import (
+    REFUSAL,
+    SYSTEM_PROMPT,
+    build_user_prompt,
+    generate_answer,
+)
 from rag.index.bm25 import BM25Index, tokenize
 from rag.index.embed import HashingEmbedder
 from rag.index.store import VectorStore
@@ -183,7 +188,7 @@ def test_no_hits_refuses_without_calling_llm():
 
 def test_prompt_contains_question_and_sources(retriever):
     p = build_user_prompt("Q?", retriever.retrieve("maternity", k=1))
-    assert p.startswith("Sources:") and p.endswith("Question: Q?")
+    assert p.startswith("Sources:") and "\n\nQuestion: Q?\n\n" in p
 
 
 def test_api_ask(retriever):
@@ -225,3 +230,15 @@ def test_daily_cap_applies_across_clients():
     assert "daily" in lim.check("d")
     t[0] = 86_401
     assert lim.check("d") is None
+
+
+def test_bold_marks_are_removed_because_the_page_shows_plain_text(retriever):
+    hits = retriever.retrieve("notice to resign", k=1)
+    a = generate_answer("Q?", hits, FakeLLM("Notice is **60 days** [1]."))
+    assert a.answer == "Notice is 60 days [1]." and len(a.citations) == 1
+
+
+def test_prompt_asks_for_each_situation_and_exclusions(retriever):
+    assert "different situations" in SYSTEM_PROMPT
+    p = build_user_prompt("Q?", retriever.retrieve("maternity", k=1))
+    assert p.index("shall not apply") > p.index("Question: Q?")

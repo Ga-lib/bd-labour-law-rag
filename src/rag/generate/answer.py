@@ -29,10 +29,29 @@ Rules:
 2. Use only information stated in the sources. Do not use outside knowledge, and do not
    guess numbers, days, amounts or penalties.
 3. Quote exact figures (days, percentages, Taka amounts) as written in the source.
-4. If the sources do not contain the answer, reply with exactly this sentence and nothing
+4. When a source sets different amounts or rules for different situations, give each one
+   separately and say when it applies. Never present the rule for one situation as the
+   general rule. Keep "whichever is higher" attached to the same amounts as in the source.
+5. Always state the limits of the rule, even if the question does not ask: the minimum length
+   of service or number of workers, documents or notice required, and any group of workers
+   the source excludes.
+6. If the sources do not contain the answer, reply with exactly this sentence and nothing
    else: "{REFUSAL}"
-5. Be concise: at most 6 sentences. Plain English for a worker or HR officer.
-6. This is information about the law, not legal advice."""
+7. Be concise: at most 6 sentences, or a short list when there are several situations. No
+   closing summary. Write plain text without bold or headings, in plain English for a worker
+   or HR officer.
+8. This is information about the law, not legal advice."""
+
+# Placed after the question: the model skipped exclusions when only the rules above asked for them.
+FINAL_CHECK = """Before answering, reread the source you rely on.
+- If the amount depends on the situation, write one sentence per situation, each starting with
+  the situation it applies to. Different situations are not alternatives to choose from.
+- Words that close a list of situations, such as "for every completed year of service" or "or
+  gratuity, whichever is higher", apply to each situation: repeat them in each sentence.
+- If the rule does not apply to some workers ("Provided that", "shall not apply", "shall not be
+  applicable"), name them.
+- If it requires a minimum length of service or a document, say so.
+Do not mention this check."""
 
 _CITE = re.compile(r"\[(\d{1,2})\]")
 # gpt-oss models sometimes emit their native browsing-style markers, e.g. "【1†L1-L3】".
@@ -74,11 +93,11 @@ def format_sources(hits: list[Retrieved]) -> str:
 
 
 def build_user_prompt(question: str, hits: list[Retrieved]) -> str:
-    return f"Sources:\n\n{format_sources(hits)}\n\nQuestion: {question}"
+    return f"Sources:\n\n{format_sources(hits)}\n\nQuestion: {question}\n\n{FINAL_CHECK}"
 
 
 def postprocess(question: str, raw: str, hits: list[Retrieved]) -> Answer:
-    text = normalize_markers(raw.strip())
+    text = normalize_markers(raw.strip()).replace("**", "")  # the page shows plain text
     refused = REFUSAL.lower().rstrip(".") in text.lower()
     used = [int(m) for m in _CITE.findall(text)]
     valid = sorted({m for m in used if 1 <= m <= len(hits)})

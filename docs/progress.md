@@ -18,3 +18,9 @@
 - [x] Evaluation saves each answer and resumes after the daily limit
 - [x] Full evaluation rerun (50 questions): correctness 0.920, faithfulness 0.960, context recall 0.997, cites expected
   section 1.000, out-of-scope refusals 6/6. The §232 question is answered correctly
+
+## Answer rules
+
+- [x] One sentence per situation, exclusions named, medium reasoning effort
+- [x] §19 answer checked four times on the real Act
+- [ ] Full evaluation rerun with the new rules
