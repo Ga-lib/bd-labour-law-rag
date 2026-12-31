@@ -16,5 +16,5 @@
 - [x] Compared with the old behaviour on the real Act
 - [x] Live `/mcp` returns §232 and §274 for questions about who is covered
 - [x] Evaluation saves each answer and resumes after the daily limit
-- [ ] Full evaluation rerun: two attempts stopped on the daily request limit (after 39 and 40 questions); the §232
-  question was answered correctly both times
+- [x] Full evaluation rerun (50 questions): correctness 0.920, faithfulness 0.960, context recall 0.997, cites expected
+  section 1.000, out-of-scope refusals 6/6. The §232 question is answered correctly

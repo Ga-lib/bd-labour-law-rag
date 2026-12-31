@@ -3,11 +3,11 @@
     "n_in_scope": 44,
     "n_out_of_scope": 6,
     "n_judged": 44,
-    "faithfulness": 0.977,
-    "context_precision": 0.913,
-    "context_recall": 0.966,
-    "answer_correctness": 0.955,
-    "citation_accuracy": 0.977,
+    "faithfulness": 0.96,
+    "context_precision": 0.917,
+    "context_recall": 0.997,
+    "answer_correctness": 0.92,
+    "citation_accuracy": 1.0,
     "false_refusal_rate": 0.0,
     "oos_refusal_rate": 1.0,
     "invalid_citation_answers": 0,
@@ -16,13 +16,13 @@
   "usage": {
     "generator": {
       "calls": 50,
-      "prompt_tokens": 66097,
-      "completion_tokens": 4310
+      "prompt_tokens": 66058,
+      "completion_tokens": 4430
     },
     "judge": {
       "calls": 44,
-      "prompt_tokens": 64924,
-      "completion_tokens": 35999
+      "prompt_tokens": 65055,
+      "completion_tokens": 39491
     }
   }
 }

@@ -31,10 +31,10 @@ Measured on 50 hand-labelled questions (44 answerable, 6 out of scope). The [ful
 
 | | Score |
 |---|---|
-| **Answer correctness** (vs. expert reference) | **0.955** |
-| **Faithfulness** (claims supported by retrieved text) | **0.977** |
-| Context recall / context precision | 0.97 / 0.91 |
-| Answer cites a correct section | 0.977 |
+| **Answer correctness** (vs. expert reference) | **0.920** |
+| **Faithfulness** (claims supported by retrieved text) | **0.960** |
+| Context recall / context precision | 1.00 / 0.92 |
+| Answer cites a correct section | 1.000 |
 | Correct section in top-5 retrieved (Hit@5) | 1.000 |
 | Refuses out-of-scope questions | **6 / 6** |
 | Wrongly refuses an answerable question | 0 / 44 |
@@ -139,14 +139,14 @@ The [question set](eval/questions.jsonl) has 50 questions: 22 numeric, 16 factua
 
 | Chunking | Retriever | Hit@5 | Recall@5 | MRR | ms/query |
 |---|---|---|---|---|---|
-| structure | dense | 1.000 | 1.000 | 0.887 | 6 |
+| structure | dense | 1.000 | 1.000 | 0.887 | 5 |
 | structure | BM25 | 0.909 | 0.909 | 0.755 | 0 |
-| structure | hybrid (RRF) | 0.977 | 0.977 | 0.881 | 7 |
-| **structure** | **hybrid + rerank** | **1.000** | **1.000** | **0.917** | **1,102** |
-| fixed 250w | dense | 0.864 | 0.864 | 0.636 | 7 |
+| structure | hybrid (RRF) | 0.977 | 0.977 | 0.881 | 6 |
+| **structure** | **hybrid + rerank** | **1.000** | **1.000** | **0.917** | **1,088** |
+| fixed 250w | dense | 0.864 | 0.864 | 0.636 | 5 |
 | fixed 250w | BM25 | 0.886 | 0.886 | 0.693 | 0 |
-| fixed 250w | hybrid (RRF) | 0.864 | 0.864 | 0.699 | 7 |
-| fixed 250w | hybrid + rerank | 0.909 | 0.909 | 0.755 | 793 |
+| fixed 250w | hybrid (RRF) | 0.864 | 0.864 | 0.699 | 6 |
+| fixed 250w | hybrid + rerank | 0.909 | 0.909 | 0.755 | 783 |
 
 Fixed windows are credited for every section they overlap, so the baseline is judged generously. Two findings:
 
@@ -157,19 +157,17 @@ Fixed windows are credited for every section they overlap, so the baseline is ju
 
 ### Generation (production config)
 
-These scores were measured before the chapter-scope rule was added.
+| Metric | First run (46 q) | After the chunking fix (46 q) | 4 questions added (50 q) | Latest, with chapter scope (50 q) |
+|---|---|---|---|---|
+| Answer correctness | 0.912 | 0.963 | 0.955 | **0.920** |
+| Faithfulness | 0.950 | 1.000 | 0.977 | **0.960** |
+| Context precision | 0.863 | 0.897 | 0.913 | 0.917 |
+| Context recall | 0.950 | 0.958 | 0.966 | 0.997 |
+| Answer cites an expected section | 0.950 | 0.975 | 0.977 | 1.000 |
+| False refusals (in-scope) | 1 / 40 | 0 / 40 | 0 / 44 | 0 / 44 |
+| Answers with invented citation markers | 1 | 0 | 0 | 0 |
 
-| Metric | First run (46 q) | After the chunking fix (46 q) | Latest (50 q) |
-|---|---|---|---|
-| Answer correctness | 0.912 | 0.963 | **0.955** |
-| Faithfulness | 0.950 | 1.000 | **0.977** |
-| Context precision | 0.863 | 0.897 | 0.913 |
-| Context recall | 0.950 | 0.958 | 0.966 |
-| Answer cites an expected section | 0.950 | 0.975 | 0.977 |
-| False refusals (in-scope) | 1 / 40 | 0 / 40 | 0 / 44 |
-| Answers with invented citation markers | 1 | 0 | 0 |
-
-The four questions added for the latest run (§92, §99, §101, §109) were all answered correctly. On the earlier 46 questions alone, the latest run scores 0.950 correctness and 0.975 faithfulness, with no change to retrieval or generation code. Each run is a single pass, so differences this small may be run-to-run variation.
+The chapter-scope rule fixed its target: the participation fund question went from partial to correct. Overall correctness and faithfulness are lower in the latest run. The rule changed the retrieved passages for only two of the 44 answerable questions, and both were answered correctly, so the drop comes from other questions whose passages did not change. Answers and verdicts vary between runs: the question on a worker's death has been scored correct, partial and incorrect in different runs. Each column is a single pass, so read the first two rows as accurate to a few hundredths at best.
 
 The generator is `openai/gpt-oss-120b` (low reasoning effort). The judge is `openai/gpt-oss-20b`, a different model, so the system is not grading itself. The metrics follow the RAGAS definitions:
 
@@ -182,16 +180,18 @@ To fit the free tier's 8K tokens per minute, the judge returns every verdict in 
 
 ### Error analysis
 
-The four answers that are not fully correct, from the latest run:
+The six answers that are not fully correct, from the latest run:
 
 | Question | Outcome | Cause |
 |---|---|---|
-| *Which companies must have a participation fund?* | Partial | **Retrieval miss**, since fixed by the chapter-scope rule. §232 is titled "Application of the Chapter" and shares few words with the question. |
-| *What does the employer pay if a worker dies?* | Partial | Gave the 45-day rate but omitted the 30-day rate. |
-| *What compensation is paid on retrenchment?* | Partial | Gave the payment but left out the notice requirements. |
+| *What does the employer pay if a worker dies?* | Incorrect | **A real error.** It gives the 45-day rate for every death. That rate is for deaths at work or after a work accident; otherwise it is 30 days. It also omits the two-year service condition. §19 was retrieved. |
+| *Compare sick leave and casual leave.* | Partial | Left out the medical certificate needed for sick leave. |
 | *Casual leave per year and carry-forward?* | Partial | Correct figures, but did not say tea plantation workers are excluded. |
+| *Can wages be paid by bank or mobile transfer?* | Partial | Correct on transfers, but did not mention cash or cheque. |
+| *When is a safety record book compulsory?* | Partial | Correct threshold, but did not mention the safety information board. |
+| *Maternity leave and who qualifies?* | Partial | Matches the reference and adds a condition on surviving children that the reference does not mention. |
 
-One correct answer (weekly holiday for factory workers) was marked unsupported by the judge, which accounts for the whole faithfulness drop.
+Every one of these had the right section in its passages, so the remaining errors are in answer writing or grading, not retrieval. Faithfulness lost points on the worker's death answer, on one claim about dismissal, and on a correct answer about weekly holidays that the judge marked unsupported.
 
 ## Quick start
 
@@ -208,7 +208,7 @@ uv run python -m rag.ask "What rate must be paid for overtime work?"
 uv run python -m rag.ask --retrieve-only --mode bm25 "gratuity"    # no API key needed
 uv run uvicorn rag.api.app:app                    # POST /ask {"question": "..."}  ·  docs at /docs
 
-uv run pytest                                     # 63 offline tests, no models or keys needed
+uv run pytest                                     # 64 offline tests, no models or keys needed
 uv run python eval/run_eval.py --retrieval-only   # retrieval benchmark, free
 ```
 
