@@ -3,26 +3,26 @@
     "n_in_scope": 44,
     "n_out_of_scope": 6,
     "n_judged": 44,
-    "faithfulness": 0.96,
-    "context_precision": 0.917,
-    "context_recall": 0.997,
-    "answer_correctness": 0.92,
+    "faithfulness": 1.0,
+    "context_precision": 0.911,
+    "context_recall": 1.0,
+    "answer_correctness": 0.977,
     "citation_accuracy": 1.0,
     "false_refusal_rate": 0.0,
     "oos_refusal_rate": 1.0,
     "invalid_citation_answers": 0,
-    "median_latency_s": 1.46
+    "median_latency_s": 1.87
   },
   "usage": {
     "generator": {
       "calls": 50,
-      "prompt_tokens": 66058,
-      "completion_tokens": 4430
+      "prompt_tokens": 79558,
+      "completion_tokens": 15727
     },
     "judge": {
       "calls": 44,
-      "prompt_tokens": 65055,
-      "completion_tokens": 39491
+      "prompt_tokens": 66204,
+      "completion_tokens": 39011
     }
   }
 }

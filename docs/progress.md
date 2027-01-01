@@ -23,4 +23,5 @@
 
 - [x] One sentence per situation, exclusions named, medium reasoning effort
 - [x] §19 answer checked four times on the real Act
-- [ ] Full evaluation rerun with the new rules
+- [x] Full evaluation rerun with the new rules (50 questions, resumed after the daily limit): correctness 0.977,
+  faithfulness 1.000, context recall 1.000, cites expected section 1.000, out-of-scope refusals 6/6

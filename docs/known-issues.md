@@ -10,7 +10,8 @@
 - Rate limits are held in memory (reset on restart). The client address comes from
   `X-Forwarded-For`, which a caller can fake; only the daily cap limits such a caller, and using it up
   blocks everyone until it frees.
-- Five other evaluation answers are only partly complete. Details are in the README error analysis.
+- Two evaluation answers are marked partly complete (README error analysis). Answers can include more detail than asked.
+- The answer rules were written after seeing evaluation failures, so scores on new questions may be lower.
 - Scores move by a few hundredths between runs of the same code, because answers and verdicts vary.
 - The Groq free plan allows 100 requests a day for the answer model, and a full evaluation needs 50. Every project on
   the same Groq account, CI and the live demo share it. A stopped evaluation keeps its answers, so starting it again

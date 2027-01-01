@@ -7,25 +7,25 @@
         "hit@5": 1.0,
         "recall@5": 1.0,
         "mrr": 0.887,
-        "ms_per_query": 5.4
+        "ms_per_query": 7.2
       },
       "bm25": {
         "hit@5": 0.909,
         "recall@5": 0.909,
         "mrr": 0.755,
-        "ms_per_query": 0.5
+        "ms_per_query": 0.8
       },
       "hybrid": {
         "hit@5": 0.977,
         "recall@5": 0.977,
         "mrr": 0.881,
-        "ms_per_query": 6.0
+        "ms_per_query": 7.0
       },
       "hybrid+rerank": {
         "hit@5": 1.0,
         "recall@5": 1.0,
         "mrr": 0.917,
-        "ms_per_query": 1088.5
+        "ms_per_query": 1239.9
       }
     },
     "fixed": {
@@ -33,25 +33,25 @@
         "hit@5": 0.864,
         "recall@5": 0.864,
         "mrr": 0.636,
-        "ms_per_query": 5.4
+        "ms_per_query": 6.3
       },
       "bm25": {
         "hit@5": 0.886,
         "recall@5": 0.886,
         "mrr": 0.693,
-        "ms_per_query": 0.4
+        "ms_per_query": 0.6
       },
       "hybrid": {
         "hit@5": 0.864,
         "recall@5": 0.864,
         "mrr": 0.699,
-        "ms_per_query": 5.6
+        "ms_per_query": 6.7
       },
       "hybrid+rerank": {
         "hit@5": 0.909,
         "recall@5": 0.909,
         "mrr": 0.755,
-        "ms_per_query": 782.7
+        "ms_per_query": 1080.3
       }
     }
   }

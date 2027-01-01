@@ -31,15 +31,15 @@ Measured on 50 hand-labelled questions (44 answerable, 6 out of scope). The [ful
 
 | | Score |
 |---|---|
-| **Answer correctness** (vs. expert reference) | **0.920** |
-| **Faithfulness** (claims supported by retrieved text) | **0.960** |
-| Context recall / context precision | 1.00 / 0.92 |
+| **Answer correctness** (vs. expert reference) | **0.977** |
+| **Faithfulness** (claims supported by retrieved text) | **1.000** |
+| Context recall / context precision | 1.00 / 0.91 |
 | Answer cites a correct section | 1.000 |
 | Correct section in top-5 retrieved (Hit@5) | 1.000 |
 | Refuses out-of-scope questions | **6 / 6** |
 | Wrongly refuses an answerable question | 0 / 44 |
 | Invented citation markers | 0 |
-| Median end-to-end latency | 1.5 s |
+| Median end-to-end latency | 1.9 s |
 
 Everything runs on free tools: open-source models on CPU, embedded Qdrant, and the Groq free tier.
 
@@ -139,14 +139,14 @@ The [question set](eval/questions.jsonl) has 50 questions: 22 numeric, 16 factua
 
 | Chunking | Retriever | Hit@5 | Recall@5 | MRR | ms/query |
 |---|---|---|---|---|---|
-| structure | dense | 1.000 | 1.000 | 0.887 | 5 |
-| structure | BM25 | 0.909 | 0.909 | 0.755 | 0 |
-| structure | hybrid (RRF) | 0.977 | 0.977 | 0.881 | 6 |
-| **structure** | **hybrid + rerank** | **1.000** | **1.000** | **0.917** | **1,088** |
-| fixed 250w | dense | 0.864 | 0.864 | 0.636 | 5 |
-| fixed 250w | BM25 | 0.886 | 0.886 | 0.693 | 0 |
-| fixed 250w | hybrid (RRF) | 0.864 | 0.864 | 0.699 | 6 |
-| fixed 250w | hybrid + rerank | 0.909 | 0.909 | 0.755 | 783 |
+| structure | dense | 1.000 | 1.000 | 0.887 | 7 |
+| structure | BM25 | 0.909 | 0.909 | 0.755 | 1 |
+| structure | hybrid (RRF) | 0.977 | 0.977 | 0.881 | 7 |
+| **structure** | **hybrid + rerank** | **1.000** | **1.000** | **0.917** | **1,240** |
+| fixed 250w | dense | 0.864 | 0.864 | 0.636 | 6 |
+| fixed 250w | BM25 | 0.886 | 0.886 | 0.693 | 1 |
+| fixed 250w | hybrid (RRF) | 0.864 | 0.864 | 0.699 | 7 |
+| fixed 250w | hybrid + rerank | 0.909 | 0.909 | 0.755 | 1,080 |
 
 Fixed windows are credited for every section they overlap, so the baseline is judged generously. Two findings:
 
@@ -157,43 +157,43 @@ Fixed windows are credited for every section they overlap, so the baseline is ju
 
 ### Generation (production config)
 
-These scores were measured before the answer rules were changed to separate situations and name exclusions (see [decisions](docs/decisions.md)).
+| Metric | First run (46 q) | Chunking fix (46 q) | 4 questions added (50 q) | Chapter scope (50 q) | Latest, answer rules (50 q) |
+|---|---|---|---|---|---|
+| Answer correctness | 0.912 | 0.963 | 0.955 | 0.920 | **0.977** |
+| Faithfulness | 0.950 | 1.000 | 0.977 | 0.960 | **1.000** |
+| Context precision | 0.863 | 0.897 | 0.913 | 0.917 | 0.911 |
+| Context recall | 0.950 | 0.958 | 0.966 | 0.997 | 1.000 |
+| Answer cites an expected section | 0.950 | 0.975 | 0.977 | 1.000 | 1.000 |
+| False refusals (in-scope) | 1 / 40 | 0 / 40 | 0 / 44 | 0 / 44 | 0 / 44 |
+| Answers with invented citation markers | 1 | 0 | 0 | 0 | 0 |
 
-| Metric | First run (46 q) | After the chunking fix (46 q) | 4 questions added (50 q) | Latest, with chapter scope (50 q) |
-|---|---|---|---|---|
-| Answer correctness | 0.912 | 0.963 | 0.955 | **0.920** |
-| Faithfulness | 0.950 | 1.000 | 0.977 | **0.960** |
-| Context precision | 0.863 | 0.897 | 0.913 | 0.917 |
-| Context recall | 0.950 | 0.958 | 0.966 | 0.997 |
-| Answer cites an expected section | 0.950 | 0.975 | 0.977 | 1.000 |
-| False refusals (in-scope) | 1 / 40 | 0 / 40 | 0 / 44 | 0 / 44 |
-| Answers with invented citation markers | 1 | 0 | 0 | 0 |
+The latest run follows a change to the answer instructions: one sentence per situation, exclusions named, and medium reasoning effort. In the run before it, the system gave the 45-day death compensation rate for every death, although §19 sets 30 days unless the death is at work or follows a work accident. That answer is now correct. Median latency rose from 1.5 to 1.9 seconds.
 
-The chapter-scope rule fixed its target: the participation fund question went from partial to correct. Overall correctness and faithfulness are lower in the latest run. The rule changed the retrieved passages for only two of the 44 answerable questions, and both were answered correctly, so the drop comes from other questions whose passages did not change. Answers and verdicts vary between runs: the question on a worker's death has been scored correct, partial and incorrect in different runs. Each column is a single pass, so read the first two rows as accurate to a few hundredths at best.
+Read these scores with three limits in mind:
 
-The generator is `openai/gpt-oss-120b` (low reasoning effort in these runs, medium now). The judge is `openai/gpt-oss-20b`, a different model, so the system is not grading itself. The metrics follow the RAGAS definitions:
+- **Not a blind test.** The chapter-scope and answer rules were written after seeing these questions fail, so scores on new questions may be lower.
+- **One reference answer was corrected** before the latest run. The maternity reference had left out §46(2), which excludes a woman with two or more surviving children. The system already had it right.
+- **Each column is a single pass.** Answers and verdicts vary between runs of the same code by a few hundredths.
+
+The generator is `openai/gpt-oss-120b` (medium reasoning effort in the latest run, low before it). The judge is `openai/gpt-oss-20b`, a different model, so the system is not grading itself. The metrics follow the RAGAS definitions:
 
 - **Faithfulness:** the share of answer claims supported by the retrieved contexts.
 - **Context precision:** average precision of the relevant contexts in the ranking.
 - **Context recall:** the share of reference statements found in the contexts.
 - **Answer correctness:** 1 / 0.5 / 0 against the reference.
 
-To fit the free tier's 8K tokens per minute, the judge returns every verdict in one JSON call per question, and the scores are computed in [tested code](src/rag/eval/metrics.py). A full run uses about 170K tokens and takes about 20 minutes, depending on rate limits.
+To fit the free tier's 8K tokens per minute, the judge returns every verdict in one JSON call per question, and the scores are computed in [tested code](src/rag/eval/metrics.py). A full run uses about 200K tokens and takes about 20 minutes, depending on rate limits.
 
 ### Error analysis
 
-The six answers that are not fully correct, from the latest run:
+Two answers in the latest run were marked partly correct. Neither has a wrong figure against the reference:
 
 | Question | Outcome | Cause |
 |---|---|---|
-| *What does the employer pay if a worker dies?* | Incorrect | **A real error.** It gives the 45-day rate for every death. That rate is for deaths at work or after a work accident; otherwise it is 30 days. It also omits the two-year service condition. §19 was retrieved. |
-| *Compare sick leave and casual leave.* | Partial | Left out the medical certificate needed for sick leave. |
-| *Casual leave per year and carry-forward?* | Partial | Correct figures, but did not say tea plantation workers are excluded. |
-| *Can wages be paid by bank or mobile transfer?* | Partial | Correct on transfers, but did not mention cash or cheque. |
-| *When is a safety record book compulsory?* | Partial | Correct threshold, but did not mention the safety information board. |
-| *Maternity leave and who qualifies?* | Partial | Matches the reference and adds a condition on surviving children that the reference does not mention. |
+| *What is the weekly limit on working hours?* | Partial | Gives the 48, 60 and 56-hour limits correctly, then adds limits for adolescents and road transport that the reference does not mention. |
+| *At what age does a worker retire?* | Partial | Gives 60 years correctly, but does not say that the service book is the proof of age. |
 
-Every one of these had the right section in its passages, so the remaining errors are in answer writing or grading, not retrieval. Faithfulness lost points on the worker's death answer, on one claim about dismissal, and on a correct answer about weekly holidays that the judge marked unsupported.
+Both had the right section in their passages. The new instructions make answers more complete, and sometimes longer than the question needs.
 
 ## Quick start
 
